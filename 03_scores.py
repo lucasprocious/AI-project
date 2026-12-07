@@ -24,8 +24,11 @@ Outputs:
                                   closest match from the other year (feeds the LLM
                                   step and the demo app)
 
-change_score (the main number) = 1 - length-weighted average best-match similarity,
-averaged over both directions, so it counts added AND deleted text.
+change_score (the main number) is computed on SENTENCES: match every sentence this year
+to its closest sentence last year (and the reverse); change_score = 1 - length-weighted
+average best-match similarity, averaged over both directions, so it counts added AND
+deleted text. Sentences, not paragraphs, because paragraph breaks in EDGAR HTML depend on
+typesetting and jump around between years.
 0 = identical, higher = more rewritten.
 
 Run:  python 03_scores.py
@@ -41,10 +44,33 @@ from sklearn.metrics.pairwise import cosine_similarity
 import config
 
 
+def merged_lines(path):
+    """Read an Item 1A file and glue back lines that were broken mid-sentence.
+
+    Some filings' HTML puts every printed line in its own block, so one paragraph
+    arrives as 5 fragments. A line that doesn't end in punctuation continues on the
+    next line (unless the next line starts a bullet)."""
+    out = []
+    for ln in (config.ROOT / path).read_text().split("\n"):
+        if out and not re.search(r"[.!?:;\"\u201d')]\s*$", out[-1]) and not re.match(r"^[\u2022\u25cf\u25aa\-\u2013]", ln):
+            out[-1] += " " + ln
+        else:
+            out.append(ln)
+    return out
+
+
 def paragraphs(path):
-    """Split an Item 1A text file into paragraphs, dropping short header lines."""
-    lines = (config.ROOT / path).read_text().split("\n")
-    return [ln for ln in lines if len(ln.split()) >= config.MIN_PARAGRAPH_WORDS]
+    """Paragraphs (for display and the LLM), dropping short header lines."""
+    return [ln for ln in merged_lines(path) if len(ln.split()) >= config.MIN_PARAGRAPH_WORDS]
+
+
+def sentences(path):
+    """Sentences (for the change score). Paragraph breaks in EDGAR HTML depend on how
+    each filing was typeset and jump around from year to year; sentence boundaries
+    don't, so the score is computed on sentences."""
+    text = " ".join(merged_lines(path))
+    parts = re.split(r"(?<=[.!?;])\s+(?=[A-Z\u2022\u201c\"(])", text)
+    return [p.strip() for p in parts if len(p.split()) >= 6]
 
 
 def normalize(p):
@@ -88,6 +114,11 @@ def weighted_mean(values, paras):
 
 def main():
     docs = pd.read_csv(config.OUT / "extracted.csv").sort_values(["ticker", "filing_date"])
+    # Leave out extractions that 02_extract.py flagged (section missing or overran).
+    flagged = docs.flag.fillna("") == "CHECK"
+    print(f"Skipping {flagged.sum()} flagged filings: "
+          + ", ".join(sorted(docs[flagged].ticker.unique())))
+    docs = docs[~flagged]
     print(f"Loading embedding model {config.EMBEDDING_MODEL} ...")
     model = SentenceTransformer(config.EMBEDDING_MODEL, device="cpu")
 
@@ -101,20 +132,33 @@ def main():
         tfidf = TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=1)
         tf = tfidf.fit_transform(texts)
 
+        if len(group) < 2:
+            continue
         for k in range(1, len(group)):
             prev, cur = group.iloc[k - 1], group.iloc[k]
+            # Only compare consecutive annual reports (skip gaps left by flagged filings).
+            gap_days = (pd.Timestamp(cur.filing_date) - pd.Timestamp(prev.filing_date)).days
+            if gap_days > 450:
+                continue
+            # 1) Change score, on sentences.
+            old_s, new_s = sentences(prev.text_path), sentences(cur.text_path)
+            old_sv = embed(model, f"{ticker}_{prev.filing_date}_sent", old_s)
+            new_sv = embed(model, f"{ticker}_{cur.filing_date}_sent", new_s)
+            _, s_fwd = best_matches(new_s, new_sv, old_s, old_sv)   # new -> old
+            _, s_bwd = best_matches(old_s, old_sv, new_s, new_sv)   # old -> new
+            emb_sim = 0.5 * (weighted_mean(s_fwd, new_s) + weighted_mean(s_bwd, old_s))
+            new_words = sum(len(x.split()) for x, v in zip(new_s, s_fwd)
+                            if v < config.CHANGED_THRESHOLD)
+            tfidf_sim = float(cosine_similarity(tf[k - 1], tf[k])[0, 0])
+
+            # 2) Which paragraphs changed, for the demo app and the LLM.
             old_p, new_p = paragraphs(prev.text_path), paragraphs(cur.text_path)
             old_v = embed(model, f"{ticker}_{prev.filing_date}", old_p)
             new_v = embed(model, f"{ticker}_{cur.filing_date}", new_p)
-
-            fwd_idx, fwd_sim = best_matches(new_p, new_v, old_p, old_v)  # new -> old
-            bwd_idx, bwd_sim = best_matches(old_p, old_v, new_p, new_v)  # old -> new
-
-            tfidf_sim = float(cosine_similarity(tf[k - 1], tf[k])[0, 0])
-            emb_sim = 0.5 * (weighted_mean(fwd_sim, new_p) + weighted_mean(bwd_sim, old_p))
+            fwd_idx, fwd_sim = best_matches(new_p, new_v, old_p, old_v)
+            bwd_idx, bwd_sim = best_matches(old_p, old_v, new_p, new_v)
             changed = fwd_sim < config.CHANGED_THRESHOLD
             removed = bwd_sim < config.CHANGED_THRESHOLD
-            new_words = sum(len(p.split()) for p, c in zip(new_p, changed) if c)
 
             score_rows.append({
                 "ticker": ticker,
@@ -128,7 +172,7 @@ def main():
                 "n_paragraphs": len(new_p),
                 "n_changed": int(changed.sum()),
                 "n_removed": int(removed.sum()),
-                "pct_text_changed": round(100 * new_words / max(1, cur.words), 1),
+                "pct_text_changed": round(100 * new_words / max(1, sum(len(x.split()) for x in new_s)), 1),
                 "change_score_tfidf": round(1 - tfidf_sim, 4),
                 "change_score": round(1 - emb_sim, 4),
             })

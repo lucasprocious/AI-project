@@ -79,6 +79,33 @@ def extract_item_1a(lines):
     return ([leftover] if len(leftover.split()) >= 5 else []) + lines[s + 1:e]
 
 
+# Fallback for 10-Ks that don't label the section "Item 1A" (Intel, GE, Morgan Stanley...
+# use an "annual report" layout with a plain "Risk Factors" heading).
+PLAIN_START = re.compile(r"^\s*risk\s+factors\s*$", re.I)
+NEXT_SECTION = re.compile(
+    r"^\s*(item\s*(1b|1c|2|3|7)\b|unresolved staff comments|properties|legal proceedings|"
+    r"cybersecurity|management.s discussion|quantitative and qualitative|selected financial data|"
+    r"financial statements|market for (the )?registrant|executive officers|glossary|"
+    r"forward.looking statements|supplemental information)", re.I)
+
+
+def extract_plain_risk_factors(lines):
+    """Longest span from a bare 'Risk Factors' heading to the next major section heading."""
+    best = (0, None, None)
+    for s, ln in enumerate(lines):
+        if not PLAIN_START.match(ln):
+            continue
+        e = next((j for j in range(s + 1, len(lines))
+                  if len(lines[j]) < 120 and NEXT_SECTION.match(lines[j])), None)
+        if e is None:
+            continue
+        words = sum(len(x.split()) for x in lines[s:e])
+        if words > best[0]:
+            best = (words, s, e)
+    _, s, e = best
+    return [] if s is None else lines[s + 1:e]
+
+
 def is_junk(line):
     """Page numbers, 'Table of Contents' links and running headers."""
     low = line.lower()
@@ -95,7 +122,13 @@ def main():
         if not out_path.exists():
             raw = (config.ROOT / f.html_path).read_bytes()
             html = gzip.decompress(raw) if f.html_path.endswith(".gz") else raw
-            lines = [ln for ln in extract_item_1a(html_to_lines(html)) if not is_junk(ln)]
+            all_lines = html_to_lines(html)
+            section = extract_item_1a(all_lines)
+            if sum(len(x.split()) for x in section) < 2000:   # missed it: try the fallback
+                plain = extract_plain_risk_factors(all_lines)
+                if sum(len(x.split()) for x in plain) > sum(len(x.split()) for x in section):
+                    section = plain
+            lines = [ln for ln in section if not is_junk(ln)]
             out_path.write_text("\n".join(lines))
         text = out_path.read_text()
         lines = text.split("\n") if text else []
