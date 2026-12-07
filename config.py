@@ -1,0 +1,92 @@
+"""
+config.py - settings every script shares.
+
+Change things here (tickers, years, thresholds) instead of inside the scripts.
+"""
+import os
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Universe: start small (10 tickers) to get the pipeline working end to end.
+# Later, swap in a bigger list (e.g. top 50-100 S&P 500 names).
+# ---------------------------------------------------------------------------
+SMALL_TICKERS = ["AAPL", "MSFT", "AMZN", "GOOGL", "META", "NVDA", "JPM", "XOM", "JNJ", "TSLA"]
+
+# ~100 large US companies across every sector (current large caps, so the sample has
+# survivorship bias: worth a line in the paper's limitations).
+LARGE_TICKERS = [
+    # Technology
+    "AAPL", "MSFT", "NVDA", "GOOGL", "META", "AVGO", "ORCL", "CRM", "ADBE", "AMD",
+    "INTC", "CSCO", "IBM", "QCOM", "TXN", "INTU", "NOW", "AMAT", "MU", "LRCX", "PANW", "ADP",
+    # Communication
+    "NFLX", "DIS", "CMCSA", "T", "VZ", "TMUS",
+    # Consumer
+    "AMZN", "TSLA", "WMT", "COST", "HD", "PG", "KO", "PEP", "MCD", "NKE", "SBUX", "LOW",
+    "TGT", "PM", "MO", "MDLZ", "CL", "BKNG", "F", "GM",
+    # Health care
+    "LLY", "UNH", "JNJ", "ABBV", "MRK", "PFE", "TMO", "ABT", "AMGN", "BMY", "GILD", "CVS",
+    "MDT", "ISRG", "DHR", "SYK", "CI", "ELV",
+    # Financials
+    "JPM", "BAC", "WFC", "GS", "MS", "C", "BLK", "SCHW", "AXP", "V", "MA", "BRK-B", "SPGI", "PYPL",
+    # Energy
+    "XOM", "CVX", "COP", "SLB", "EOG",
+    # Industrials
+    "GE", "CAT", "BA", "HON", "UPS", "RTX", "LMT", "DE", "UNP", "MMM",
+    # Utilities, real estate, materials
+    "NEE", "DUK", "SO", "AMT", "PLD", "LIN",
+]
+
+TICKERS = LARGE_TICKERS   # switch to SMALL_TICKERS for a quick test run
+
+# A few tickers moved to a new SEC company ID (CIK) but their 10-Ks were filed
+# under the old one. ExxonMobil reorganized into "ExxonMobil Holdings" in 2026.
+CIK_OVERRIDES = {"XOM": 34088}
+
+# 10-Ks *filed* in these calendar years (inclusive).
+FIRST_FILING_YEAR = 2018
+LAST_FILING_YEAR = 2026
+
+# Benchmark for "excess return" (stock return minus this ETF's return).
+BENCHMARK = "SPY"
+
+# ---------------------------------------------------------------------------
+# SEC EDGAR requires a User-Agent with a name and an email address.
+# Put YOUR name and email here, or set the SEC_USER_AGENT environment variable:
+#     export SEC_USER_AGENT="Your Name your.email@school.edu"
+# ---------------------------------------------------------------------------
+SEC_USER_AGENT = os.environ.get("SEC_USER_AGENT", "AI course project research@example.com")
+SEC_SLEEP_SECONDS = 0.15  # stay well under the SEC limit of 10 requests/second
+
+# ---------------------------------------------------------------------------
+# Change-score settings
+# ---------------------------------------------------------------------------
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"   # small, runs on a laptop CPU
+MIN_PARAGRAPH_WORDS = 12               # shorter lines are headers/page numbers
+CHANGED_THRESHOLD = 0.85               # best-match similarity below this = "new or changed"
+
+# ---------------------------------------------------------------------------
+# LLM layer (kept small on purpose: cost + speed)
+# ---------------------------------------------------------------------------
+# "local"  = free open-source model running on this computer (default; no API key).
+#            Qwen2.5-1.5B-Instruct (Apache 2.0, ~3 GB download) runs fine on a CPU,
+#            ~20 seconds per paragraph. Bigger = better summaries but needs a GPU.
+# "claude" = Anthropic API (needs ANTHROPIC_API_KEY and prepaid credit; better quality).
+LLM_BACKEND = "local"
+LOCAL_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+CLAUDE_MODEL = "claude-opus-5-5"
+LLM_TOP_FILINGS = 10          # only the N most-changed filings...
+LLM_PARAGRAPHS_PER_FILING = 8 # ...and only their N most-changed paragraphs
+LLM_EXTRA_TICKERS = []        # demo tickers to always include, e.g. ["NVDA"]
+
+# ---------------------------------------------------------------------------
+# Folders (everything is cached to disk so downloads only happen once)
+# ---------------------------------------------------------------------------
+ROOT = Path(__file__).parent
+DATA = ROOT / "data"
+RAW_DIR = DATA / "raw"          # original 10-K HTML files
+TEXT_DIR = DATA / "item1a"      # extracted Item 1A text, one file per filing
+EMB_DIR = DATA / "embeddings"   # cached paragraph embeddings
+OUT = ROOT / "outputs"          # CSV results
+
+for d in (RAW_DIR, TEXT_DIR, EMB_DIR, OUT):
+    d.mkdir(parents=True, exist_ok=True)

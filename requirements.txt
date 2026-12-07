@@ -1,0 +1,12 @@
+pandas
+requests
+beautifulsoup4
+lxml
+scikit-learn
+sentence-transformers
+yfinance
+scipy
+anthropic
+pydantic
+streamlit
+plotly

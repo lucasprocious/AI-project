@@ -1,0 +1,9 @@
+# Large or re-creatable files (re-download with 01_download.py / 02_extract.py / 03_scores.py)
+data/raw/
+data/item1a/
+data/embeddings/
+data/company_tickers.json
+outputs/log_*.txt
+__pycache__/
+.venv/
+.env
