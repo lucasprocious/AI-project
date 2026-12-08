@@ -70,13 +70,13 @@ CHANGED_THRESHOLD = 0.85               # best-match similarity below this = "new
 # "local"  = free open-source model running on this computer (default; no API key).
 #            Qwen2.5-1.5B-Instruct (Apache 2.0, ~3 GB download) runs fine on a CPU,
 #            ~20 seconds per paragraph. Bigger = better summaries but needs a GPU.
-# "ollama" = a bigger free model in Ollama (ollama.com), using your GPU. qwen2.5:7b
-#            (~4.7 GB) fits a 6 GB card like a GTX 1660 Ti. Setup: install Ollama, then
-#            run  ollama pull qwen2.5:7b
+# "ollama" = a bigger free model in Ollama (ollama.com), using your GPU. qwen3:8b
+#            (~5.2 GB) fits a 6 GB card like a GTX 1660 Ti. Setup: install Ollama, then
+#            run  ollama pull qwen3:8b
 # "claude" = Anthropic API (needs ANTHROPIC_API_KEY and prepaid credit; best quality).
-LLM_BACKEND = "local"
+LLM_BACKEND = "ollama"   # "local" = small CPU model, no setup
 LOCAL_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
-OLLAMA_MODEL = "qwen2.5:7b"
+OLLAMA_MODEL = "qwen3:8b"   # if too slow / out of memory: "qwen2.5:7b"
 OLLAMA_URL = "http://localhost:11434"
 CLAUDE_MODEL = "claude-opus-5-5"
 LLM_TOP_FILINGS = 10          # only the N most-changed filings...

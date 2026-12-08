@@ -103,11 +103,12 @@ paragraph "new" when "more severe" fits better). A bigger model should do better
 **Better summaries with a GPU (free):** install [Ollama](https://ollama.com), then
 
 ```bash
-ollama pull qwen2.5:7b
+ollama pull qwen3:8b
 ```
 
-set `LLM_BACKEND = "ollama"` in `config.py`, and run `python 04_llm_summaries.py`. The 7B
-model (~4.7 GB) fits a 6 GB graphics card. Filings summarized by a different model are
+and run `python 04_llm_summaries.py` (`config.py` is already set to `LLM_BACKEND = "ollama"`
+with `qwen3:8b`). The 8B model (~5.2 GB) fits a 6 GB graphics card; `qwen2.5:7b` is a
+lighter fallback. Filings summarized by a different model are
 redone automatically. `LLM_BACKEND = "claude"` uses Anthropic's API instead (paid).
 
 ## Known issues / notes for the paper

@@ -136,7 +136,10 @@ class OllamaLLM(LocalLLM):
             body.pop("think")
             r = self.requests.post(self.url, json=body, timeout=600)
         r.raise_for_status()
-        return r.json()["message"]["content"]
+        text = r.json()["message"]["content"]
+        # Some Ollama versions still let "thinking" models write their reasoning
+        # inside <think>...</think>: keep only the answer after it.
+        return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
 def parse_label(text, kind):
