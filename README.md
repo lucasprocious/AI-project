@@ -98,8 +98,17 @@ that runs on a CPU (about 2 minutes per filing here). It labeled the 80 most-cha
 paragraphs of the 10 most-changed filings: 47 "new risk", 33 "removed risk". It never chose
 "more severe" or "just rewording", partly because only the most-changed paragraphs are
 sent, and partly a small-model weakness (it also labeled NVIDIA's expanded ransomware
-paragraph "new" when "more severe" fits better). A bigger model (on a GPU, or Claude via
-`LLM_BACKEND = "claude"`) should do better.
+paragraph "new" when "more severe" fits better). A bigger model should do better.
+
+**Better summaries with a GPU (free):** install [Ollama](https://ollama.com), then
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+set `LLM_BACKEND = "ollama"` in `config.py`, and run `python 04_llm_summaries.py`. The 7B
+model (~4.7 GB) fits a 6 GB graphics card. Filings summarized by a different model are
+redone automatically. `LLM_BACKEND = "claude"` uses Anthropic's API instead (paid).
 
 ## Known issues / notes for the paper
 

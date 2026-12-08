@@ -14,10 +14,12 @@ What it does, in plain terms:
      outputs/llm_filing_summaries.csv (per filing). Filings already summarized are
      skipped, so re-running only does new work.
 
-Two backends (set LLM_BACKEND in config.py):
-  "local"  - a free open-source model (Qwen2.5-1.5B-Instruct) running on this computer.
-             No API key, no cost, no data leaves the machine. One paragraph at a time.
-  "claude" - Anthropic's API. Better quality; needs ANTHROPIC_API_KEY and credit.
+Three backends (set LLM_BACKEND in config.py):
+  "local"  - a free open-source model (Qwen2.5-1.5B-Instruct) run by Python on the CPU.
+             No setup, no cost, no data leaves the machine. One paragraph at a time.
+  "ollama" - a bigger free model (e.g. qwen2.5:7b) in Ollama, using your GPU. Better
+             summaries. Install Ollama from ollama.com, then: ollama pull qwen2.5:7b
+  "claude" - Anthropic's API. Best quality; needs ANTHROPIC_API_KEY and credit.
 
 Design choice (worth a sentence in the paper): the LLM never reads whole 10-Ks.
 The cheap similarity math picks the ~1% of text that changed, and the LLM only reads
@@ -105,6 +107,38 @@ class LocalLLM:
         return labels, overall
 
 
+class OllamaLLM(LocalLLM):
+    """Same prompts as LocalLLM, but the model runs in Ollama (ollama.com), which uses
+    your GPU and handles bigger models, e.g. qwen2.5:7b on a 6 GB card."""
+    def __init__(self):
+        import requests
+        self.requests = requests
+        self.url = config.OLLAMA_URL.rstrip("/") + "/api/chat"
+        try:
+            tags = requests.get(config.OLLAMA_URL.rstrip("/") + "/api/tags", timeout=5).json()
+        except requests.RequestException:
+            sys.exit("Can't reach Ollama. Install it from ollama.com, make sure it's running, "
+                     f"and run:  ollama pull {config.OLLAMA_MODEL}")
+        names = [m["name"] for m in tags.get("models", [])]
+        if not any(n == config.OLLAMA_MODEL or n.startswith(config.OLLAMA_MODEL + ":") for n in names):
+            sys.exit(f"Ollama doesn't have {config.OLLAMA_MODEL}. Run:  ollama pull {config.OLLAMA_MODEL}\n"
+                     f"Models you have: {', '.join(names) or 'none'}")
+        print(f"Using {config.OLLAMA_MODEL} in Ollama")
+
+    def ask(self, prompt, max_new_tokens=200):
+        body = {"model": config.OLLAMA_MODEL, "stream": False,
+                "think": False,  # Qwen3 and other "thinking" models: answer directly
+                "messages": [{"role": "system", "content": SYSTEM},
+                             {"role": "user", "content": prompt}],
+                "options": {"temperature": 0, "num_predict": max_new_tokens}}
+        r = self.requests.post(self.url, json=body, timeout=600)
+        if r.status_code == 400 and "think" in r.text:   # older Ollama or a model without thinking
+            body.pop("think")
+            r = self.requests.post(self.url, json=body, timeout=600)
+        r.raise_for_status()
+        return r.json()["message"]["content"]
+
+
 def parse_label(text, kind):
     """Pull {"category", "summary"} out of a small model's reply, tolerating extra text."""
     match = re.search(r"\{.*\}", text, re.S)
@@ -182,14 +216,25 @@ def main():
     filing_path = config.OUT / "llm_filing_summaries.csv"
     done_paras = pd.read_csv(para_path) if para_path.exists() else pd.DataFrame()
     done_filings = pd.read_csv(filing_path) if filing_path.exists() else pd.DataFrame()
-    already = set() if done_filings.empty else set(zip(done_filings.ticker, done_filings.filing_date))
+    backends = {"local": (LocalLLM, config.LOCAL_MODEL),
+                "ollama": (OllamaLLM, config.OLLAMA_MODEL),
+                "claude": (ClaudeLLM, config.CLAUDE_MODEL)}
+    if config.LLM_BACKEND not in backends:
+        sys.exit(f"LLM_BACKEND must be one of {list(backends)}")
+    backend_class, model_name = backends[config.LLM_BACKEND]
+
+    # Skip filings this same model already summarized. Filings summarized by a different
+    # model get redone, and their old rows replaced.
+    already = set()
+    if not done_filings.empty:
+        same = done_filings[done_filings.get("model", "") == model_name]
+        already = set(zip(same.ticker, same.filing_date))
 
     todo = [f for f in pick_filings(scores).itertuples() if (f.ticker, f.filing_date) not in already]
     if not todo:
-        print("Every selected filing is already summarized.")
+        print(f"Every selected filing is already summarized by {model_name}.")
         return
-    llm = LocalLLM() if config.LLM_BACKEND == "local" else ClaudeLLM()
-    model_name = config.LOCAL_MODEL if config.LLM_BACKEND == "local" else config.CLAUDE_MODEL
+    llm = backend_class()
 
     for f in todo:
         paras = (changed[(changed.ticker == f.ticker) & (changed.filing_date == f.filing_date)
@@ -214,7 +259,11 @@ def main():
         new_filing = {"ticker": f.ticker, "filing_date": f.filing_date,
                       "change_score": f.change_score, "overall_summary": overall,
                       "model": model_name}
-        # Save after every filing so a long run can be stopped and resumed.
+        # Drop this filing's rows from any earlier model, then save after every filing
+        # so a long run can be stopped and resumed.
+        if not done_filings.empty:
+            keep = lambda d: ~((d.ticker == f.ticker) & (d.filing_date == f.filing_date))
+            done_paras, done_filings = done_paras[keep(done_paras)], done_filings[keep(done_filings)]
         done_paras = pd.concat([done_paras, pd.DataFrame(new_paras)], ignore_index=True)
         done_filings = pd.concat([done_filings, pd.DataFrame([new_filing])], ignore_index=True)
         done_paras.to_csv(para_path, index=False)
