@@ -83,6 +83,10 @@ LLM_TOP_FILINGS = 10          # only the N most-changed filings...
 LLM_PARAGRAPHS_PER_FILING = 8 # ...and only their N most-changed paragraphs
 LLM_EXTRA_TICKERS = ["NVDA"]       # demo tickers to always include, e.g. ["NVDA"]
 
+# 06_label_all_filings.py: label (no summaries) the N most-changed paragraphs of EVERY
+# filing, so 07_label_returns.py can test whether the TYPE of change predicts returns.
+LABEL_ALL_PARAGRAPHS = 4
+
 # ---------------------------------------------------------------------------
 # Folders (everything is cached to disk so downloads only happen once)
 # ---------------------------------------------------------------------------

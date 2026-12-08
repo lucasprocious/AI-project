@@ -24,6 +24,8 @@ python 02_extract.py         # Item 1A text -> data/item1a/                   (~
 python 03_scores.py          # change scores -> outputs/scores.csv            (~30 min, CPU)
 python 04_llm_summaries.py   # LLM explanations -> outputs/llm_*.csv          (~25 min, free local model)
 python 05_returns.py         # forward returns + backtest -> outputs/returns.csv
+python 06_label_all_filings.py   # LLM labels the type of change in EVERY filing (overnight)
+python 07_label_returns.py       # does the TYPE of change predict returns?
 streamlit run app.py         # the demo
 ```
 
@@ -39,6 +41,8 @@ thresholds, LLM model) live in `config.py`.
 | `03_scores.py` | Compares each year to the year before: TF-IDF cosine (baseline), sentence embeddings (meaning), and paragraph matching (which paragraphs are new / removed) | `outputs/scores.csv`, `outputs/changed_paragraphs.csv` |
 | `04_llm_summaries.py` | Sends only the most-changed paragraphs of the most-changed filings to an LLM (free local Qwen model by default, or Claude): label (new risk / removed risk / more severe / rewording) + 2-sentence summary | `outputs/llm_summaries.csv`, `outputs/llm_filing_summaries.csv` |
 | `05_returns.py` | Buys the day after filing (no lookahead), measures 3- and 6-month return minus SPY, compares low/mid/high change groups | `outputs/returns.csv`, `outputs/group_results.csv` |
+| `06_label_all_filings.py` | Asks the LLM for just a label (new risk / more severe / rewording) on the 4 most-changed new paragraphs of every filing. Saves as it goes; re-run to resume. `python 06_label_all_filings.py 5` tries 5 filings to check speed | `outputs/llm_labels_all.csv` |
+| `07_label_returns.py` | Counts each filing's "serious" changes (new + more severe) and tests whether filings that add serious risks do worse than filings that are just rewording, including a 2x2 of amount × type of change | `outputs/label_returns.csv`, `outputs/label_group_results.csv` |
 | `app.py` | Streamlit demo: change score by year, LLM summary, side-by-side paragraphs, stock vs SPY afterward, backtest tab | — |
 
 ## How the change score works
