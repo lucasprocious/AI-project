@@ -9,11 +9,12 @@ What it does, in plain terms:
   1. For every scored filing, takes its LABEL_ALL_PARAGRAPHS (default 4) most-changed
      paragraphs that are new or rewritten this year (at least 25 words).
      Removed paragraphs are left out: the question is what the company ADDED.
-  2. Asks the LLM for a label only (new risk / risk got more severe / just rewording),
+  2. Asks the LLM for a label only (new risk / more severe / less severe / just rewording),
      no summary, so each paragraph takes seconds instead of a minute.
      Prompt version 2 (PROMPT_VERSION below) shows the model last year's THREE most
      similar paragraphs, not just one, plus clear rules and short worked examples.
-     Version 1 often called a risk "new" when last year had it, just in a different
+     It also adds "risk got less severe" (good news), because Lazy Prices found that
+     positive-tone changes predicted HIGHER returns. Version 1 often called a risk "new" when last year had it, just in a different
      paragraph than the single closest one; its labels are kept in
      outputs/llm_labels_v1.csv for the before/after comparison.
   3. Saves every answer to outputs/llm_labels_all.csv right away. If you stop it
@@ -43,8 +44,10 @@ RULES = """Rules:
 - "new risk": NONE of last year's paragraphs discusses this risk topic at all.
 - "risk got more severe": last year covered this topic, but now it is described as larger,
   likelier, more specific, or already happening (e.g. "could" -> "has", new numbers or events).
+- "risk got less severe": last year covered this topic, but now it is described as smaller,
+  less likely, or resolved (e.g. "has experienced" -> "could", a lawsuit settled, a crisis over).
 - "just rewording": last year covered this topic and the substance is the same. This includes
-  reorganized or moved text, updated dates, and risks that became milder or more general.
+  reorganized or moved text, updated dates, and the same risk stated more generally.
 Check all three of last year's paragraphs before choosing "new risk"."""
 
 EXAMPLES = """Examples:
@@ -59,7 +62,10 @@ EXAMPLES = """Examples:
    -> {"category": "new risk"}
 4. THIS YEAR: "Global pandemics may impact our business and operating results."
    LAST YEAR: "The continuation of the COVID-19 pandemic may impact our business and operating results."
-   -> {"category": "just rewording"}"""
+   -> {"category": "risk got less severe"}
+5. THIS YEAR: "We may be subject to litigation, which could be costly."
+   LAST YEAR: "We are defending a class action lawsuit that could result in substantial damages."
+   -> {"category": "risk got less severe"}"""
 
 
 def short(text):
@@ -72,7 +78,7 @@ def build_prompt(ticker, filing_date, p):
            if isinstance(x, str) and x.strip()]
     old_text = "\n".join(f"[{i}] {short(x)}" for i, x in enumerate(old, start=1))
     return (f"{ticker} 10-K filed {filing_date}. Is this risk factor paragraph new, more severe, "
-            f"or just reworded compared with last year?\n\n"
+            f"less severe, or just reworded compared with last year?\n\n"
             f"THIS YEAR:\n{short(p.this_year)}\n\n"
             f"LAST YEAR'S MOST SIMILAR PARAGRAPHS:\n{old_text}\n\n"
             f"{RULES}\n\n{EXAMPLES}\n\n"

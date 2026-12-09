@@ -7,7 +7,7 @@ What it does, in plain terms:
   2. For each one, takes only its most-changed paragraphs (lowest best-match
      similarity, at least 25 words, at most LLM_PARAGRAPHS_PER_FILING of them).
   3. Shows the LLM each paragraph next to last year's closest paragraph and asks for:
-       - a label: new risk / removed risk / risk got more severe / just rewording
+       - a label: new risk / removed risk / risk got more severe / less severe / just rewording
        - a two-sentence summary
      then a two-sentence summary of the filing's changes overall.
   4. Saves results to outputs/llm_summaries.csv (per paragraph) and
@@ -38,11 +38,13 @@ import pandas as pd
 import config
 
 MIN_WORDS = 25  # skip short bullet fragments; they rarely carry a full risk
-CATEGORIES = ["new risk", "removed risk", "risk got more severe", "just rewording"]
+CATEGORIES = ["new risk", "removed risk", "risk got more severe", "risk got less severe",
+              "just rewording"]
 CATEGORY_HELP = (
     "- 'new risk': a risk that was not discussed last year\n"
     "- 'removed risk': a risk discussed last year that is gone\n"
     "- 'risk got more severe': same risk, but described as larger, likelier, or already happening\n"
+    "- 'risk got less severe': same risk, but described as smaller, less likely, or resolved\n"
     "- 'just rewording': same substance, different wording")
 SYSTEM = (
     "You are an equity research analyst reading the Risk Factors section (Item 1A) "
@@ -172,7 +174,8 @@ class ClaudeLLM:
 
         class ParagraphLabel(BaseModel):
             id: int
-            category: Literal["new risk", "removed risk", "risk got more severe", "just rewording"]
+            category: Literal["new risk", "removed risk", "risk got more severe",
+                              "risk got less severe", "just rewording"]
             summary: str
 
         class FilingChanges(BaseModel):

@@ -121,7 +121,7 @@ redone automatically. `LLM_BACKEND = "claude"` uses Anthropic's API instead (pai
 - **v1** (`outputs/llm_labels_v1.csv`): the model saw only last year's single closest
   paragraph. A spot check of 16 random labels found ~10 clearly right. The main error:
   calling a risk "new" when last year covered it in a different paragraph.
-- **v2** (`outputs/llm_labels_all.csv`, `PROMPT_VERSION` in 06): the model sees last year's
+- **v2** (`outputs/llm_labels_all.csv`, `PROMPT_VERSION` in 06): adds a "risk got less severe" (good news) label, like Lazy Prices' positive-tone changes; the model sees last year's
   three most similar paragraphs, explicit rules, and four worked examples.
 - The app's **Check the AI** tab shows 30 fixed random paragraphs (excluding the ones used
   as prompt examples). You label them blind; it then shows how often v1 and v2 agree with you.

@@ -33,7 +33,8 @@ from scipy import stats
 
 import config
 
-SERIOUS = ["new risk", "risk got more severe"]
+SERIOUS = ["new risk", "risk got more severe"]          # bad news
+GOOD = ["risk got less severe", "removed risk"]          # good news
 
 
 def summarize(df, group_col):
@@ -65,7 +66,8 @@ def main():
         n_labeled=("category", "size"),
         n_new=("category", lambda c: (c == "new risk").sum()),
         n_more_severe=("category", lambda c: (c == "risk got more severe").sum()),
-        n_rewording=("category", lambda c: (c == "just rewording").sum()))
+        n_rewording=("category", lambda c: (c == "just rewording").sum()),
+        n_good=("category", lambda c: c.isin(GOOD).sum()))
     counts["n_serious"] = counts.n_new + counts.n_more_severe
 
     # Filings 06 looked at (labeled or not). One with nothing to label barely changed:
@@ -73,9 +75,12 @@ def main():
     seen = labels[["ticker", "filing_date"]].drop_duplicates()
     df = (seen.merge(counts.reset_index(), how="left", on=["ticker", "filing_date"])
               .fillna({"n_labeled": 0, "n_new": 0, "n_more_severe": 0,
-                       "n_rewording": 0, "n_serious": 0})
+                       "n_rewording": 0, "n_serious": 0, "n_good": 0})
               .merge(returns, on=["ticker", "filing_date"]))
     df["serious_share"] = np.where(df.n_labeled > 0, df.n_serious / df.n_labeled.clip(lower=1), 0.0)
+    # Net tone: +1 = all changes bad news, -1 = all good news, 0 = rewording or balanced.
+    df["net_bad_news"] = np.where(df.n_labeled > 0,
+                                  (df.n_serious - df.n_good) / df.n_labeled.clip(lower=1), 0.0)
     df["type"] = np.where(df.serious_share >= 0.5, "Mostly new / more severe", "Mostly rewording")
     df["serious_bucket"] = pd.cut(df.n_serious, [-1, 0, 2, 99], labels=["0", "1-2", "3+"])
     # Remove each filing year's average, so the comparison is within the same market year.
@@ -110,16 +115,30 @@ def main():
               f"p = {welch(s[f'excess_{h}'], r[f'excess_{h}']):.2f} "
               f"(same-year comparison: p = {welch(s[f'excess_{h}_vs_year'], r[f'excess_{h}_vs_year']):.2f})")
 
-    print("\nc) Spearman correlation, serious_share vs return (negative = more serious changes, worse returns):")
-    for h in ("3m", "6m"):
-        ok = df[f"excess_{h}"].notna()
-        rho, p = stats.spearmanr(df.serious_share[ok], df[f"excess_{h}"][ok])
-        print(f"   {h}: rho = {rho:+.3f}, p = {p:.2f}")
+    print("\nc) Spearman correlation with return (negative = more of it, worse returns).")
+    print("   'same year' compares each filing only with filings from the same year (the fair test).")
+    for col in ("serious_share", "net_bad_news"):
+        x_year = df[col] - df.groupby("year")[col].transform("mean")
+        for h in ("3m", "6m"):
+            ok = df[f"excess_{h}"].notna()
+            rho, p = stats.spearmanr(df[col][ok], df[f"excess_{h}"][ok])
+            rho_y, p_y = stats.spearmanr(x_year[ok], df[f"excess_{h}_vs_year"][ok])
+            print(f"   {col:<14} {h}: rho = {rho:+.3f}, p = {p:.2f}   same year: rho = {rho_y:+.3f}, p = {p_y:.2f}")
 
     print("\nd) Average 6-month return vs SPY: amount of change x type of change")
     table = df.pivot_table(index="amount", columns="type", values="excess_6m", aggfunc="mean")
     n = df.pivot_table(index="amount", columns="type", values="excess_6m", aggfunc="count")
     print(table.map(pct).astype(str) + "  (n=" + n.astype(int).astype(str) + ")")
+
+    if df.n_good.sum() > 0:
+        print("\ne) Good news: filings with at least one 'less severe' or 'removed' risk vs none")
+        df["good_news"] = np.where(df.n_good > 0, "Has good-news change", "No good-news change")
+        by_good = summarize(df, "good_news")
+        print(by_good.to_string(formatters={"avg_excess_3m": pct, "avg_excess_6m": pct,
+                                            "beat_spy_6m": "{:.0%}".format}))
+        g1, g0 = df[df.n_good > 0], df[df.n_good == 0]
+        print(f"   6m: good minus none = {pct(g1.excess_6m.mean() - g0.excess_6m.mean())}, "
+              f"same-year p = {welch(g1.excess_6m_vs_year, g0.excess_6m_vs_year):.2f}")
 
     df.to_csv(config.OUT / f"label_returns{suffix}.csv", index=False)
     results = pd.concat([by_bucket.assign(grouping="serious changes").rename_axis("group"),

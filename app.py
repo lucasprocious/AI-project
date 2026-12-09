@@ -225,10 +225,12 @@ with tab_check:
                 if col in q and isinstance(q[col], str) and q[col].strip():
                     st.markdown(box(f"[{i}] " + html.escape(q[col])), unsafe_allow_html=True)
         st.caption("New risk = none of last year's paragraphs covers this topic. More severe = "
-                   "same topic, but bigger / likelier / already happening. Just rewording = "
-                   "same substance (also: moved, milder or more general).")
-        cols = st.columns(4)
-        for col, choice in zip(cols, ["new risk", "risk got more severe", "just rewording", "not sure"]):
+                   "same topic, but bigger / likelier / already happening. Less severe = same "
+                   "topic, but smaller / less likely / resolved. Just rewording = same substance "
+                   "(also: moved, or stated more generally).")
+        choices = ["new risk", "risk got more severe", "risk got less severe", "just rewording", "not sure"]
+        cols = st.columns(len(choices))
+        for col, choice in zip(cols, choices):
             if col.button(choice, width="stretch", key=f"btn_{choice}"):
                 row = pd.DataFrame([{"ticker": q.ticker, "filing_date": q.filing_date,
                                      "this_year": q.this_year, "your_label": choice}])
