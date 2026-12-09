@@ -24,13 +24,20 @@ import config
 
 st.set_page_config(page_title="10-K What Changed Detector", layout="wide")
 
+# Which sample to show: the 100 large caps or the ~150 small caps (if that run exists).
+UNIVERSES = {"Large caps (100 companies)": (config.ROOT / "outputs", config.DATA / "prices.csv"),
+             "Small caps ($300M-$2B)": (config.ROOT / "outputs_small", config.DATA / "prices_small.csv")}
+available = [k for k, (o, _) in UNIVERSES.items() if (o / "scores.csv").exists()]
+universe = st.sidebar.radio("Sample", available) if len(available) > 1 else available[0]
+OUT, PRICES_FILE = UNIVERSES[universe]
+
 
 @st.cache_data
-def load():
+def load(OUT, PRICES_FILE):
     def read(name):
-        path = config.OUT / name
+        path = OUT / name
         return pd.read_csv(path) if path.exists() else pd.DataFrame()
-    prices = pd.read_csv(config.PRICES_FILE, index_col=0, parse_dates=True)
+    prices = pd.read_csv(PRICES_FILE, index_col=0, parse_dates=True)
     # Labels for every filing from 06 (latest prompt version if it exists, else v1)
     all_labels = read("llm_labels_all.csv")
     if all_labels.empty:
@@ -55,7 +62,7 @@ def box(text):
     return f"<div style='font-size:0.88rem;line-height:1.45'>{text}</div>"
 
 
-scores, changed, returns, llm_paras, llm_filings, prices, all_labels = load()
+scores, changed, returns, llm_paras, llm_filings, prices, all_labels = load(OUT, PRICES_FILE)
 
 st.title("10-K “What Changed” Detector")
 st.caption("How much did a company rewrite its Risk Factors (Item 1A) vs. last year, "
@@ -176,16 +183,16 @@ with tab_backtest:
     fig.update_yaxes(tickformat=".0%")
     fig.update_layout(height=420)
     st.plotly_chart(fig, width="stretch")
-    g = pd.read_csv(config.OUT / "group_results.csv")
+    g = pd.read_csv(OUT / "group_results.csv")
     st.dataframe(g.style.format({"avg_change_score": "{:.3f}", "avg_excess_3m": "{:+.1%}",
                                  "avg_excess_6m": "{:+.1%}", "hit_rate_6m": "{:.0%}"}),
                  hide_index=True)
-    st.caption("“Lazy Prices” predicts high-change filings do worse. Across 100 large "
-               "companies, they didn't.")
+    st.caption("“Lazy Prices” predicts high-change filings (Q5) do worse than low-change "
+               "ones (Q1). Use the sidebar to compare large and small caps.")
 
-    lg_path = config.OUT / "label_group_results.csv"
+    lg_path = OUT / "label_group_results.csv"
     if not lg_path.exists():
-        lg_path = config.OUT / "label_group_results_v1.csv"
+        lg_path = OUT / "label_group_results_v1.csv"
     if lg_path.exists():
         st.subheader("Does the TYPE of change matter?")
         st.caption("The LLM labeled the 4 most-changed paragraphs of every filing. "
@@ -201,7 +208,7 @@ with tab_check:
                "would give, without seeing the AI's answer. Your answers are saved to "
                "outputs/hand_check.csv; when you're done, the AI's accuracy appears below.")
     N_CHECK = 30
-    check_path = config.OUT / "hand_check.csv"
+    check_path = OUT / "hand_check.csv"
     pool = changed[(changed.kind == "new_or_changed") & (changed.words >= 25)]
     pool = pool.sort_values("similarity").groupby(["ticker", "filing_date"]).head(
         config.LABEL_ALL_PARAGRAPHS)
@@ -244,7 +251,7 @@ with tab_check:
                     "v2 (3 paragraphs + rules + examples)": "llm_labels_all.csv"}
         rows = []
         for name, file in versions.items():
-            path = config.OUT / file
+            path = OUT / file
             if not path.exists():
                 continue
             ai = (pd.read_csv(path)[["ticker", "filing_date", "this_year", "category"]]

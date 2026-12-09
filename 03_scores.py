@@ -207,9 +207,15 @@ def main():
 
     scores = pd.DataFrame(score_rows)
     scores.to_csv(config.OUT / "scores.csv", index=False)
-    pd.DataFrame(para_rows).to_csv(config.OUT / "changed_paragraphs.csv", index=False)
+    # Keep the 25 most-changed paragraphs of each kind per filing: nothing downstream uses
+    # more (the app shows up to 20, the LLM steps 4-8), and it keeps the file small enough
+    # for GitHub.
+    paras = (pd.DataFrame(para_rows).sort_values("similarity")
+             .groupby(["ticker", "filing_date", "kind"]).head(25)
+             .sort_values(["ticker", "filing_date", "kind", "similarity"]))
+    paras.to_csv(config.OUT / "changed_paragraphs.csv", index=False)
     print(f"\nSaved {len(scores)} scores to outputs/scores.csv and "
-          f"{len(para_rows)} paragraphs to outputs/changed_paragraphs.csv")
+          f"{len(paras)} paragraphs to outputs/changed_paragraphs.csv")
     print("\nCorrelation between the TF-IDF and embedding change scores:",
           round(scores.change_score.corr(scores.change_score_tfidf), 2))
 
