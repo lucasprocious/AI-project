@@ -23,12 +23,26 @@ import config
 HEADERS = {"User-Agent": config.SEC_USER_AGENT, "Accept-Encoding": "gzip, deflate"}
 
 
+def sec_get(url, timeout=60, tries=4):
+    """GET from the SEC, politely (a short pause after each request). Temporary server
+    errors (502/503, timeouts) are retried with a growing wait before giving up."""
+    for attempt in range(tries):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=timeout)
+            if r.status_code in (429, 500, 502, 503, 504):
+                raise requests.HTTPError(f"{r.status_code} from SEC", response=r)
+            r.raise_for_status()
+            time.sleep(config.SEC_SLEEP_SECONDS)
+            return r
+        except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as e:
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            if attempt == tries - 1 or status in (403, 404):
+                raise
+            time.sleep(5 * (attempt + 1))
+
+
 def get_json(url):
-    """Download a JSON file from the SEC, politely (one request, then a short pause)."""
-    r = requests.get(url, headers=HEADERS, timeout=30)
-    r.raise_for_status()
-    time.sleep(config.SEC_SLEEP_SECONDS)
-    return r.json()
+    return sec_get(url, timeout=30).json()
 
 
 def ticker_to_cik():
@@ -89,10 +103,12 @@ def main():
             if not path.exists():
                 acc = f.accessionNumber.replace("-", "")
                 url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{f.primaryDocument}"
-                r = requests.get(url, headers=HEADERS, timeout=60)
-                r.raise_for_status()
+                try:
+                    r = sec_get(url)
+                except requests.RequestException as e:   # one missing file shouldn't stop the run
+                    print(f"   {f.filingDate}: download failed ({e}), skipping")
+                    continue
                 path.write_bytes(gzip.compress(r.content))
-                time.sleep(config.SEC_SLEEP_SECONDS)
                 print(f"   downloaded {f.filingDate}  ({len(r.content) / 1e6:.1f} MB)")
             rows.append({"ticker": ticker, "cik": cik, "filing_date": f.filingDate,
                          "period": f.reportDate, "accession": f.accessionNumber,
