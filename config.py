@@ -36,7 +36,16 @@ LARGE_TICKERS = [
     "NEE", "DUK", "SO", "AMT", "PLD", "LIN",
 ]
 
-TICKERS = LARGE_TICKERS   # switch to SMALL_TICKERS for a quick test run
+# Small-cap sample: ~200 companies worth $300M-$2B, picked by 00_pick_small_caps.py.
+# Run any script on it by setting UNIVERSE=small first, e.g.
+#     Mac/Linux:   UNIVERSE=small python 05_returns.py
+#     PowerShell:  $env:UNIVERSE="small"; python 05_returns.py
+UNIVERSE = os.environ.get("UNIVERSE", "large")
+_small_file = Path(__file__).parent / "small_cap_tickers.txt"
+SMALL_CAP_TICKERS = _small_file.read_text().split() if _small_file.exists() else []
+
+TICKERS = SMALL_CAP_TICKERS if UNIVERSE == "small" else LARGE_TICKERS
+# (switch to SMALL_TICKERS for a quick 10-company test run)
 
 # A few tickers moved to a new SEC company ID (CIK) but their 10-Ks were filed
 # under the old one. ExxonMobil reorganized into "ExxonMobil Holdings" in 2026.
@@ -95,7 +104,8 @@ DATA = ROOT / "data"
 RAW_DIR = DATA / "raw"          # original 10-K HTML files
 TEXT_DIR = DATA / "item1a"      # extracted Item 1A text, one file per filing
 EMB_DIR = DATA / "embeddings"   # cached paragraph embeddings
-OUT = ROOT / "outputs"          # CSV results
+OUT = ROOT / ("outputs_small" if UNIVERSE == "small" else "outputs")   # CSV results
+PRICES_FILE = DATA / ("prices_small.csv" if UNIVERSE == "small" else "prices.csv")
 
 for d in (RAW_DIR, TEXT_DIR, EMB_DIR, OUT):
     d.mkdir(parents=True, exist_ok=True)

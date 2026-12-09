@@ -40,7 +40,7 @@ GROUP_NAMES = {3: ["Low change", "Mid change", "High change"],
 
 def load_prices(tickers):
     """Adjusted daily close prices, one column per ticker. Cached to disk."""
-    path = config.DATA / "prices.csv"
+    path = config.PRICES_FILE
     if path.exists():
         prices = pd.read_csv(path, index_col=0, parse_dates=True)
         if set(tickers) <= set(prices.columns):

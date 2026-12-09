@@ -30,7 +30,7 @@ def load():
     def read(name):
         path = config.OUT / name
         return pd.read_csv(path) if path.exists() else pd.DataFrame()
-    prices = pd.read_csv(config.DATA / "prices.csv", index_col=0, parse_dates=True)
+    prices = pd.read_csv(config.PRICES_FILE, index_col=0, parse_dates=True)
     # Labels for every filing from 06 (latest prompt version if it exists, else v1)
     all_labels = read("llm_labels_all.csv")
     if all_labels.empty:
