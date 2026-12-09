@@ -22,7 +22,8 @@ Outputs:
   outputs/scores.csv              one row per filing (vs. the prior year's filing)
   outputs/changed_paragraphs.csv  every new/changed/removed paragraph, with its
                                   closest match from the other year (feeds the LLM
-                                  step and the demo app)
+                                  step and the demo app); new/changed paragraphs also
+                                  get last year's 2nd and 3rd closest paragraphs
 
 change_score (the main number) is computed on SENTENCES: match every sentence this year
 to its closest sentence last year (and the reverse); change_score = 1 - length-weighted
@@ -106,6 +107,14 @@ def best_matches(new_paras, new_vecs, old_paras, old_vecs):
     return best_idx, np.clip(best_sim, 0, 1)
 
 
+def runner_up_matches(new_vecs, old_vecs, best_idx, n=2):
+    """For each new paragraph: indexes of its 2nd, 3rd, ... closest old paragraphs.
+    Shown to the LLM so it can tell a truly new risk from one that moved or was split
+    (the single closest paragraph is sometimes about something else)."""
+    order = np.argsort(-(new_vecs @ old_vecs.T), axis=1)
+    return [[j for j in row if j != best][:n] for row, best in zip(order[:, :n + 1], best_idx)]
+
+
 def weighted_mean(values, paras):
     """Average where long paragraphs count more than short ones."""
     w = np.array([len(p.split()) for p in paras], dtype=float)
@@ -158,6 +167,7 @@ def main():
             fwd_idx, fwd_sim = best_matches(new_p, new_v, old_p, old_v)
             bwd_idx, bwd_sim = best_matches(old_p, old_v, new_p, new_v)
             changed = fwd_sim < config.CHANGED_THRESHOLD
+            runners = runner_up_matches(new_v, old_v, fwd_idx)
             removed = bwd_sim < config.CHANGED_THRESHOLD
 
             score_rows.append({
@@ -181,7 +191,9 @@ def main():
                 para_rows.append({"ticker": ticker, "filing_date": cur.filing_date,
                                   "kind": "new_or_changed", "similarity": round(float(fwd_sim[i]), 3),
                                   "words": len(new_p[i].split()),
-                                  "this_year": new_p[i], "last_year_closest": old_p[fwd_idx[i]]})
+                                  "this_year": new_p[i], "last_year_closest": old_p[fwd_idx[i]],
+                                  "last_year_2nd": old_p[runners[i][0]] if len(runners[i]) > 0 else "",
+                                  "last_year_3rd": old_p[runners[i][1]] if len(runners[i]) > 1 else ""})
             for i in np.where(removed)[0]:
                 para_rows.append({"ticker": ticker, "filing_date": cur.filing_date,
                                   "kind": "removed", "similarity": round(float(bwd_sim[i]), 3),

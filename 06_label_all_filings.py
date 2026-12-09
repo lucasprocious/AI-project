@@ -11,6 +11,11 @@ What it does, in plain terms:
      Removed paragraphs are left out: the question is what the company ADDED.
   2. Asks the LLM for a label only (new risk / risk got more severe / just rewording),
      no summary, so each paragraph takes seconds instead of a minute.
+     Prompt version 2 (PROMPT_VERSION below) shows the model last year's THREE most
+     similar paragraphs, not just one, plus clear rules and short worked examples.
+     Version 1 often called a risk "new" when last year had it, just in a different
+     paragraph than the single closest one; its labels are kept in
+     outputs/llm_labels_v1.csv for the before/after comparison.
   3. Saves every answer to outputs/llm_labels_all.csv right away. If you stop it
      (Ctrl+C) or the PC restarts, run it again and it continues where it left off.
 
@@ -31,6 +36,47 @@ import config
 llm_module = importlib.import_module("04_llm_summaries")   # reuse the 04 model code
 
 MIN_WORDS = 25
+MAX_WORDS_SHOWN = 220   # cut very long paragraphs so prompts stay fast
+PROMPT_VERSION = "v2"
+
+RULES = """Rules:
+- "new risk": NONE of last year's paragraphs discusses this risk topic at all.
+- "risk got more severe": last year covered this topic, but now it is described as larger,
+  likelier, more specific, or already happening (e.g. "could" -> "has", new numbers or events).
+- "just rewording": last year covered this topic and the substance is the same. This includes
+  reorganized or moved text, updated dates, and risks that became milder or more general.
+Check all three of last year's paragraphs before choosing "new risk"."""
+
+EXAMPLES = """Examples:
+1. THIS YEAR: "The Company is exposed to the risk of write-downs on the value of its inventory."
+   LAST YEAR: "The Company faces substantial inventory and other asset risk."
+   -> {"category": "just rewording"}
+2. THIS YEAR: "We have experienced ransomware attacks, and future attacks could materially harm us."
+   LAST YEAR: "Cyberattacks could disrupt our operations."
+   -> {"category": "risk got more severe"}
+3. THIS YEAR: "We hold digital assets such as bitcoin, whose prices are highly volatile."
+   LAST YEAR: three paragraphs about manufacturing, competition and interest rates.
+   -> {"category": "new risk"}
+4. THIS YEAR: "Global pandemics may impact our business and operating results."
+   LAST YEAR: "The continuation of the COVID-19 pandemic may impact our business and operating results."
+   -> {"category": "just rewording"}"""
+
+
+def short(text):
+    words = str(text).split()
+    return " ".join(words[:MAX_WORDS_SHOWN]) + (" ..." if len(words) > MAX_WORDS_SHOWN else "")
+
+
+def build_prompt(ticker, filing_date, p):
+    old = [x for x in (p.last_year_closest, p.last_year_2nd, p.last_year_3rd)
+           if isinstance(x, str) and x.strip()]
+    old_text = "\n".join(f"[{i}] {short(x)}" for i, x in enumerate(old, start=1))
+    return (f"{ticker} 10-K filed {filing_date}. Is this risk factor paragraph new, more severe, "
+            f"or just reworded compared with last year?\n\n"
+            f"THIS YEAR:\n{short(p.this_year)}\n\n"
+            f"LAST YEAR'S MOST SIMILAR PARAGRAPHS:\n{old_text}\n\n"
+            f"{RULES}\n\n{EXAMPLES}\n\n"
+            'Answer only with JSON: {"category": "..."}')
 
 
 def main():
@@ -51,7 +97,8 @@ def main():
     out_path = config.OUT / "llm_labels_all.csv"
     done = pd.read_csv(out_path) if out_path.exists() else pd.DataFrame()
     if not done.empty:
-        done = done[done.model == model_name]   # labels from another model get redone
+        # labels from another model or prompt version get redone
+        done = done[(done.model == model_name) & (done.get("prompt", "") == PROMPT_VERSION)]
     already = set(zip(done.ticker, done.filing_date)) if not done.empty else set()
 
     filings = [f for f in scores.itertuples() if (f.ticker, f.filing_date) not in already]
@@ -68,12 +115,7 @@ def main():
         paras = candidates[(candidates.ticker == f.ticker) & (candidates.filing_date == f.filing_date)]
         rows = []
         for p in paras.itertuples():
-            prompt = (f"{f.ticker} 10-K filed {f.filing_date}. Compare this risk factor paragraph "
-                      f"with the closest one from last year.\n\n{llm_module.paragraph_text(p)}\n\n"
-                      f"Choose one category:\n{llm_module.CATEGORY_HELP}\n"
-                      "If last year's paragraph already covers the same risk, it is NOT a "
-                      "new risk: decide between 'risk got more severe' and 'just rewording'.\n\n"
-                      'Answer only with JSON: {"category": "..."}')
+            prompt = build_prompt(f.ticker, f.filing_date, p)
             try:
                 label = llm_module.parse_label(llm.ask(prompt, max_new_tokens=25), p.kind)
             except Exception as e:   # one bad paragraph shouldn't stop an overnight run
@@ -82,10 +124,11 @@ def main():
             rows.append({"ticker": f.ticker, "filing_date": f.filing_date,
                          "similarity": p.similarity, "words": p.words,
                          "category": label["category"], "this_year": p.this_year,
-                         "last_year_closest": p.last_year_closest, "model": model_name})
+                         "last_year_closest": p.last_year_closest, "model": model_name,
+                         "prompt": PROMPT_VERSION})
         if paras.empty:   # nothing changed enough to label: record that, so it isn't retried
             rows.append({"ticker": f.ticker, "filing_date": f.filing_date, "category": "",
-                         "model": model_name})
+                         "model": model_name, "prompt": PROMPT_VERSION})
         done = pd.concat([done, pd.DataFrame(rows)], ignore_index=True)
         done.to_csv(out_path, index=False)
 

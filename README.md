@@ -26,6 +26,7 @@ python 04_llm_summaries.py   # LLM explanations -> outputs/llm_*.csv          (~
 python 05_returns.py         # forward returns + backtest -> outputs/returns.csv
 python 06_label_all_filings.py   # LLM labels the type of change in EVERY filing (overnight)
 python 07_label_returns.py       # does the TYPE of change predict returns?
+streamlit run app.py             # then "Check the AI" tab: grade 30 labels yourself
 streamlit run app.py         # the demo
 ```
 
@@ -114,6 +115,18 @@ and run `python 04_llm_summaries.py` (`config.py` is already set to `LLM_BACKEND
 with `qwen3:8b`). The 8B model (~5.2 GB) fits a 6 GB graphics card; `qwen2.5:7b` is a
 lighter fallback. Filings summarized by a different model are
 redone automatically. `LLM_BACKEND = "claude"` uses Anthropic's API instead (paid).
+
+## Checking the AI (labels v1 vs. v2)
+
+- **v1** (`outputs/llm_labels_v1.csv`): the model saw only last year's single closest
+  paragraph. A spot check of 16 random labels found ~10 clearly right. The main error:
+  calling a risk "new" when last year covered it in a different paragraph.
+- **v2** (`outputs/llm_labels_all.csv`, `PROMPT_VERSION` in 06): the model sees last year's
+  three most similar paragraphs, explicit rules, and four worked examples.
+- The app's **Check the AI** tab shows 30 fixed random paragraphs (excluding the ones used
+  as prompt examples). You label them blind; it then shows how often v1 and v2 agree with you.
+- v1 type-of-change result: the positive correlation (p = 0.01) disappears once each year is
+  compared only with itself (p = 0.33), so there's no robust effect.
 
 ## Known issues / notes for the paper
 

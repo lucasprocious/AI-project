@@ -23,6 +23,7 @@ Outputs:
   outputs/label_group_results.csv  average returns by group (for the paper/slides)
 
 Run:  python 07_label_returns.py
+      python 07_label_returns.py v1     (same test on the first version's labels)
 """
 import sys
 
@@ -51,7 +52,9 @@ def welch(a, b):
 
 
 def main():
-    labels_path = config.OUT / "llm_labels_all.csv"
+    v1 = len(sys.argv) > 1 and sys.argv[1] == "v1"
+    labels_path = config.OUT / ("llm_labels_v1.csv" if v1 else "llm_labels_all.csv")
+    suffix = "_v1" if v1 else ""
     if not labels_path.exists():
         sys.exit("No outputs/llm_labels_all.csv yet: run python 06_label_all_filings.py first.")
     labels = pd.read_csv(labels_path)
@@ -118,11 +121,11 @@ def main():
     n = df.pivot_table(index="amount", columns="type", values="excess_6m", aggfunc="count")
     print(table.map(pct).astype(str) + "  (n=" + n.astype(int).astype(str) + ")")
 
-    df.to_csv(config.OUT / "label_returns.csv", index=False)
+    df.to_csv(config.OUT / f"label_returns{suffix}.csv", index=False)
     results = pd.concat([by_bucket.assign(grouping="serious changes").rename_axis("group"),
                          by_type.assign(grouping="type").rename_axis("group")]).reset_index()
-    results.to_csv(config.OUT / "label_group_results.csv", index=False)
-    print("\nSaved -> outputs/label_returns.csv, outputs/label_group_results.csv")
+    results.to_csv(config.OUT / f"label_group_results{suffix}.csv", index=False)
+    print(f"\nSaved -> outputs/label_returns{suffix}.csv, outputs/label_group_results{suffix}.csv")
 
 
 if __name__ == "__main__":

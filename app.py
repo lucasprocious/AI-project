@@ -7,7 +7,8 @@ Pick a ticker and you see:
   3. The most-changed paragraphs, last year vs. this year, side by side,
      with new words highlighted
   4. How the stock did against SPY over the 6 months after the filing
-A second tab shows the backtest across all filings.
+A second tab shows the backtest across all filings, and a third ("Check the AI") lets
+you grade a random sample of the LLM's labels yourself and see its accuracy.
 
 Run:  streamlit run app.py
 """
@@ -30,8 +31,12 @@ def load():
         path = config.OUT / name
         return pd.read_csv(path) if path.exists() else pd.DataFrame()
     prices = pd.read_csv(config.DATA / "prices.csv", index_col=0, parse_dates=True)
+    # Labels for every filing from 06 (latest prompt version if it exists, else v1)
+    all_labels = read("llm_labels_all.csv")
+    if all_labels.empty:
+        all_labels = read("llm_labels_v1.csv")
     return (read("scores.csv"), read("changed_paragraphs.csv"), read("returns.csv"),
-            read("llm_summaries.csv"), read("llm_filing_summaries.csv"), prices)
+            read("llm_summaries.csv"), read("llm_filing_summaries.csv"), prices, all_labels)
 
 
 def highlight(new, old):
@@ -50,13 +55,14 @@ def box(text):
     return f"<div style='font-size:0.88rem;line-height:1.45'>{text}</div>"
 
 
-scores, changed, returns, llm_paras, llm_filings, prices = load()
+scores, changed, returns, llm_paras, llm_filings, prices, all_labels = load()
 
 st.title("10-K “What Changed” Detector")
 st.caption("How much did a company rewrite its Risk Factors (Item 1A) vs. last year, "
            "what changed, and how did the stock do afterward?")
 
-tab_company, tab_backtest = st.tabs(["Company view", "Backtest (all filings)"])
+tab_company, tab_backtest, tab_check = st.tabs(
+    ["Company view", "Backtest (all filings)", "Check the AI"])
 
 with tab_company:
     tickers = sorted(scores.ticker.unique())
@@ -101,12 +107,18 @@ with tab_company:
     st.subheader("What changed (LLM summary)")
     f_sum = llm_filings[(llm_filings.ticker == ticker) & (llm_filings.filing_date == date)] \
         if not llm_filings.empty else pd.DataFrame()
-    if f_sum.empty:
+    f_lab = all_labels[(all_labels.ticker == ticker) & (all_labels.filing_date == date)
+                       & all_labels.category.notna()] if not all_labels.empty else pd.DataFrame()
+    if not f_sum.empty:
+        st.write(f_sum.overall_summary.iloc[0])
+    elif f_lab.empty:
         st.info("No LLM summary for this filing yet. Run `python 04_llm_summaries.py` "
                 "(it covers the most-changed filings; add tickers to LLM_EXTRA_TICKERS "
                 "in config.py for more).")
-    else:
-        st.write(f_sum.overall_summary.iloc[0])
+    if not f_lab.empty:
+        counts = f_lab.category.value_counts()
+        st.markdown("**AI labels for the most-changed paragraphs:** " + " · ".join(
+            f"{n} {cat}" for cat, n in counts.items()))
 
     # 3. Side by side ------------------------------------------------------------
     st.subheader("Most-changed paragraphs")
@@ -120,13 +132,16 @@ with tab_company:
         lp = llm_paras[(llm_paras.ticker == ticker) & (llm_paras.filing_date == date)]
         labels = {t: (c, sm) for t, c, sm in zip(lp.this_year + lp.last_year_closest,
                                                    lp.category, lp.summary)}
+    if not f_lab.empty:   # label only (no summary) from 06, where 04 didn't cover it
+        for t, c in zip(f_lab.this_year + f_lab.last_year_closest, f_lab.category):
+            labels.setdefault(t, (c, ""))
     for r in p.itertuples():
         kind = "Removed from last year" if r.kind == "removed" else "New or changed this year"
         lab = labels.get(r.this_year + r.last_year_closest)
         title = f"{kind} · similarity {r.similarity:.2f}" + (f" · **{lab[0]}**" if lab else "")
         with st.container(border=True):
             st.markdown(title)
-            if lab:
+            if lab and lab[1]:
                 st.caption(lab[1])
             left, right = st.columns(2)
             left.markdown("**Last year**")
@@ -165,5 +180,86 @@ with tab_backtest:
     st.dataframe(g.style.format({"avg_change_score": "{:.3f}", "avg_excess_3m": "{:+.1%}",
                                  "avg_excess_6m": "{:+.1%}", "hit_rate_6m": "{:.0%}"}),
                  hide_index=True)
-    st.caption("“Lazy Prices” predicts high-change filings do worse. With ~80 filings from "
-               "10 mega-caps, treat this as a pipeline test, not evidence either way.")
+    st.caption("“Lazy Prices” predicts high-change filings do worse. Across 100 large "
+               "companies, they didn't.")
+
+    lg_path = config.OUT / "label_group_results.csv"
+    if not lg_path.exists():
+        lg_path = config.OUT / "label_group_results_v1.csv"
+    if lg_path.exists():
+        st.subheader("Does the TYPE of change matter?")
+        st.caption("The LLM labeled the 4 most-changed paragraphs of every filing. "
+                   "Serious changes = new risk + risk got more severe.")
+        lg = pd.read_csv(lg_path)
+        st.dataframe(lg[["grouping", "group", "filings", "avg_excess_3m", "avg_excess_6m", "beat_spy_6m"]]
+                     .style.format({"avg_excess_3m": "{:+.1%}", "avg_excess_6m": "{:+.1%}",
+                                    "beat_spy_6m": "{:.0%}"}), hide_index=True)
+
+with tab_check:
+    st.subheader("How accurate is the AI? Grade it yourself")
+    st.caption("A fixed random sample of paragraphs the LLM labeled. Pick the label YOU "
+               "would give, without seeing the AI's answer. Your answers are saved to "
+               "outputs/hand_check.csv; when you're done, the AI's accuracy appears below.")
+    N_CHECK = 30
+    check_path = config.OUT / "hand_check.csv"
+    pool = changed[(changed.kind == "new_or_changed") & (changed.words >= 25)]
+    pool = pool.sort_values("similarity").groupby(["ticker", "filing_date"]).head(
+        config.LABEL_ALL_PARAGRAPHS)
+    # Leave out the paragraphs used as worked examples in the v2 prompt.
+    pool = pool[~(((pool.ticker == "AAPL") & (pool.filing_date == "2019-10-31")) |
+                  ((pool.ticker == "PLD") & (pool.filing_date == "2023-02-14")))]
+    sample = pool.sample(N_CHECK, random_state=42).reset_index(drop=True)
+    graded = pd.read_csv(check_path) if check_path.exists() else pd.DataFrame(
+        columns=["ticker", "filing_date", "this_year", "your_label"])
+    done_keys = set(graded.this_year)
+    todo = sample[~sample.this_year.isin(done_keys)]
+    st.progress((len(sample) - len(todo)) / len(sample), text=f"{len(sample) - len(todo)} of {len(sample)} graded")
+
+    if not todo.empty:
+        q = todo.iloc[0]
+        with st.container(border=True):
+            st.markdown(f"**{q.ticker} 10-K filed {q.filing_date}**: this year's paragraph")
+            st.markdown(box(html.escape(q.this_year)), unsafe_allow_html=True)
+            st.markdown("**Last year's most similar paragraphs**")
+            for i, col in enumerate(["last_year_closest", "last_year_2nd", "last_year_3rd"], start=1):
+                if col in q and isinstance(q[col], str) and q[col].strip():
+                    st.markdown(box(f"[{i}] " + html.escape(q[col])), unsafe_allow_html=True)
+        st.caption("New risk = none of last year's paragraphs covers this topic. More severe = "
+                   "same topic, but bigger / likelier / already happening. Just rewording = "
+                   "same substance (also: moved, milder or more general).")
+        cols = st.columns(4)
+        for col, choice in zip(cols, ["new risk", "risk got more severe", "just rewording", "not sure"]):
+            if col.button(choice, width="stretch", key=f"btn_{choice}"):
+                row = pd.DataFrame([{"ticker": q.ticker, "filing_date": q.filing_date,
+                                     "this_year": q.this_year, "your_label": choice}])
+                pd.concat([graded, row], ignore_index=True).to_csv(check_path, index=False)
+                st.rerun()
+
+    mine = graded[graded.this_year.isin(sample.this_year) & (graded.your_label != "not sure")]
+    if todo.empty and not mine.empty:
+        st.subheader("Results")
+        versions = {"v1 (1 closest paragraph)": "llm_labels_v1.csv",
+                    "v2 (3 paragraphs + rules + examples)": "llm_labels_all.csv"}
+        rows = []
+        for name, file in versions.items():
+            path = config.OUT / file
+            if not path.exists():
+                continue
+            ai = (pd.read_csv(path)[["ticker", "filing_date", "this_year", "category"]]
+                  .drop_duplicates(["ticker", "filing_date", "this_year"]))
+            m = mine.merge(ai, on=["ticker", "filing_date", "this_year"])
+            if m.empty:
+                continue
+            rows.append({"AI version": name, "paragraphs compared": len(m),
+                         "agrees with you": (m.your_label == m.category).mean()})
+            with st.expander(f"Details: {name}"):
+                st.dataframe(pd.crosstab(m.your_label, m.category, rownames=["You"],
+                                         colnames=["AI"]))
+                st.dataframe(m[m.your_label != m.category][["ticker", "filing_date", "your_label",
+                                                            "category", "this_year"]], hide_index=True)
+        if rows:
+            st.dataframe(pd.DataFrame(rows).style.format({"agrees with you": "{:.0%}"}),
+                         hide_index=True)
+        if st.button("Start over (delete my answers)"):
+            check_path.unlink(missing_ok=True)
+            st.rerun()
