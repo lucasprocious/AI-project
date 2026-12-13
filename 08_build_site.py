@@ -221,7 +221,7 @@ def main():
             by_letter.setdefault(t[0].upper(), {})[t] = c
             for f in c["filings"]:
                 serious = sum(v for k, v in f["counts"].items() if k in ("new risk", "risk got more severe"))
-                index["filings"].append([t, f["d"], code, f["score"], f["pct"], f["ex6"], serious])
+                index["filings"].append([t, f["d"], code, f["score"], f["pct"], f["ex6"], serious, f["ex3"]])
     index["companies"].sort(key=lambda c: c["t"])
     check = check_sample()
     (SITE / "data" / "check.json").write_text(json.dumps(check, separators=(",", ":")))

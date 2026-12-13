@@ -149,11 +149,25 @@ details.full summary::before{content:"▸ "}details.full[open] summary::before{c
 .filters label{font:12px "IBM Plex Mono",monospace;color:var(--dim);display:flex;gap:8px;align-items:center}
 .filters select,.filters input{background:var(--panel2);color:var(--ink);border:1px solid #3a3a3a;border-radius:2px;padding:6px 8px;font:13px "IBM Plex Mono",monospace}
 .filters input{width:130px;text-transform:uppercase}
+.filters input[type=checkbox]{width:auto;padding:0;accent-color:var(--amber)}
 th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--amber)}th.on{color:var(--amber)}
 .rk td{white-space:nowrap}.rk td.nm{white-space:normal;color:#c9c4b9;font-size:14px}
 .sbar{display:inline-block;height:8px;background:var(--amber);border-radius:1px;vertical-align:middle;margin-right:8px}
 .more{margin-top:12px;color:var(--amber);border:1px solid #4a3410;padding:8px 14px;border-radius:2px;font:500 13px "IBM Plex Mono",monospace}
 @media (max-width:700px){.rk .hide{display:none}}
+.feed{display:grid;gap:8px}
+.month{font:600 13px "IBM Plex Mono",monospace;color:var(--amber);margin:18px 0 4px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.fi{display:grid;grid-template-columns:92px 70px minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:3px;text-decoration:none;color:var(--ink)}
+.fi:hover{border-color:#6b4a12;background:#120e06}
+.fi .dt{font:13px "IBM Plex Mono",monospace;color:var(--dim)}
+.fi .k{font:600 17px "IBM Plex Mono",monospace;color:var(--amber)}
+.fi .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fi .st{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:flex-end;font:13px "IBM Plex Mono",monospace;color:var(--dim)}
+.fi .st b{color:var(--ink);font-weight:500}
+.flag{font:600 11px "IBM Plex Mono",monospace;padding:2px 6px;border-radius:2px;background:#ff5a4e;color:#000}
+.flag.mid{background:var(--amber)}
+.chk2{display:flex;gap:6px;align-items:center;font:12px "IBM Plex Mono",monospace;color:var(--dim);cursor:pointer}
+@media (max-width:700px){.fi{grid-template-columns:70px minmax(0,1fr)}.fi .dt{grid-column:1/-1}.fi .st{grid-column:1/-1;justify-content:flex-start}}
 .load{color:var(--dim);font:14px "IBM Plex Mono",monospace;padding:40px 0}
 @media (max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.bar{flex-wrap:wrap;padding:8px 0}nav{width:100%;overflow-x:auto}}
 @media (max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div+div{border-left:0;border-top:1px solid var(--line)}.brand span{display:none}.years .v{display:none}}
@@ -168,7 +182,7 @@ th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--amber)}th.on{c
       <button class="go" type="submit">GO</button>
       <ul class="drop" id="drop" role="listbox"></ul>
     </form>
-    <nav><a href="#home" id="nav-home">Home</a><a href="#rankings" id="nav-rankings">Rankings</a><a href="#backtest" id="nav-backtest">Backtest</a><a href="#method" id="nav-method">Method</a><a href="#check" id="nav-check">Check the AI</a></nav>
+    <nav><a href="#home" id="nav-home">Home</a><a href="#latest" id="nav-latest">Latest</a><a href="#rankings" id="nav-rankings">Rankings</a><a href="#backtest" id="nav-backtest">Backtest</a><a href="#method" id="nav-method">Method</a><a href="#check" id="nav-check">Check the AI</a></nav>
   </div>
   <div class="tape" id="tape" aria-hidden="true"></div>
 </header>
@@ -366,6 +380,43 @@ async function check(){
   $('#reset').addEventListener('click', () => { if(confirm('Delete your 30 answers?')){ localStorage.removeItem(KEY); check(); } });
 }
 
+const LT = {u:'A', big:false, n:40};
+function latest(){
+  setNav('latest');
+  const names = Object.fromEntries(INDEX.companies.map(c => [c.t, c.n]));
+  const typical = {L: INDEX.samples.L.median_score, S: (INDEX.samples.S || INDEX.samples.L).median_score};
+  const all = [...INDEX.filings].sort((a,b) => b[1].localeCompare(a[1]));
+  const asOf = all[0][1];
+  const rows = all.filter(f => (LT.u === 'A' || f[2] === LT.u) && (!LT.big || f[3] / typical[f[2]] >= 2));
+  const fmtMonth = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', {month:'long', year:'numeric'});
+  const days = d => Math.round((new Date(asOf + 'T12:00:00') - new Date(d + 'T12:00:00')) / 864e5);
+  let html = '', month = '';
+  for(const f of rows.slice(0, LT.n)){
+    const m = fmtMonth(f[1]);
+    if(m !== month){ month = m; html += `<div class="month">${esc(m)}</div>`; }
+    const x = f[3] / typical[f[2]];
+    const flag = x >= 3 ? '<span class="flag">MAJOR REWRITE</span>' : x >= 2 ? '<span class="flag mid">BIG CHANGE</span>' : '';
+    const ret = f[5] != null ? `6M vs SPY <b class="${cls(f[5])}">${pct(f[5])}</b>` : f[7] != null ? `3M vs SPY <b class="${cls(f[7])}">${pct(f[7])}</b>` : `<span>returns: too recent</span>`;
+    html += `<a class="fi" href="#${esc(f[0])}-${esc(f[1])}"><span class="dt">${esc(f[1])}</span><span class="k">${esc(f[0])}</span>
+      <span class="nm">${esc(names[f[0]] || '')} <span class="tag ${f[2]==='S'?'s':''}" style="margin-left:6px">${f[2]==='S'?'SMALL':'LARGE'}</span> ${flag}</span>
+      <span class="st"><span>score <b>${f[3].toFixed(3)}</b> (${x.toFixed(1)}×)</span><span>text new <b>${f[4]}%</b></span><span>AI serious <b>${f[6]}/4</b></span><span>${ret}</span></span></a>`;
+  }
+  $('#view').innerHTML = `<h1>Latest 10-K filings</h1>
+    <p class="lede" style="margin-bottom:6px">The newest annual reports in the data, most recent first. Each one is already compared with the company’s previous 10-K. Click one to see what changed.</p>
+    <p class="mono dim" style="font-size:12px;margin-bottom:16px">Data through ${esc(asOf)} · updated when the pipeline is re-run</p>
+    <div class="filters">
+      <span class="tabs" id="lt-u">${[['A','ALL'],['L','LARGE CAP'],['S','SMALL CAP']].map(([v,l]) => `<button data-u="${v}" class="${LT.u===v?'on':''}">${l}</button>`).join('')}</span>
+      <label class="chk2"><input type="checkbox" id="lt-big" ${LT.big?'checked':''}> Only big changes (2× typical or more)</label>
+      <span class="mono dim" style="font-size:12px">${rows.length.toLocaleString()} filings</span>
+    </div>
+    <div class="feed">${html || '<p class="dim">No filings match.</p>'}</div>
+    ${rows.length > LT.n ? `<button class="more" id="lt-more">Show 40 older filings</button>` : ''}
+    <p class="dim" style="font-size:13px;margin-top:14px">BIG CHANGE = at least 2× the typical change score for that sample; MAJOR REWRITE = 3× or more. Filings from the last 3 months don’t have returns yet.</p>`;
+  $('#lt-u').addEventListener('click', e => { const b = e.target.closest('button'); if(b){ LT.u = b.dataset.u; LT.n = 40; latest(); } });
+  $('#lt-big').addEventListener('change', e => { LT.big = e.target.checked; LT.n = 40; latest(); });
+  $('#lt-more')?.addEventListener('click', () => { LT.n += 40; latest(); });
+}
+
 const RK = {u:'A', y:'all', sort:3, dir:-1, q:'', n:50};
 function rankings(){
   setNav('rankings');
@@ -488,6 +539,7 @@ function route(){
   if(h === 'method') return method();
   if(h === 'check') return check();
   if(h === 'rankings') return rankings();
+  if(h === 'latest') return latest();
   const m = h.match(/^(.+?)(?:-(\d{4}-\d{2}-\d{2}))?$/);
   show(m[1].toUpperCase(), m[2]);
 }
