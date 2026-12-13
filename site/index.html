@@ -38,7 +38,7 @@ header{position:sticky;top:0;z-index:20;background:#000;border-bottom:1px solid 
 .drop .m{color:var(--dim);font-size:13px}
 .drop mark{background:none;color:#fff;text-decoration:underline;text-decoration-color:var(--amber)}
 nav{display:flex;gap:4px;flex:none}
-nav a{color:var(--dim);text-decoration:none;padding:8px 10px;border-radius:2px;font:500 13px "IBM Plex Mono",monospace}
+nav a{white-space:nowrap;color:var(--dim);text-decoration:none;padding:8px 10px;border-radius:2px;font:500 13px "IBM Plex Mono",monospace}
 nav a.on,nav a:hover{color:#000;background:var(--amber)}
 .tape{border-bottom:1px solid var(--line);background:#050505;overflow:hidden;white-space:nowrap}
 .tape div{display:inline-flex;gap:28px;padding:7px 0;animation:tape 70s linear infinite;font:13px "IBM Plex Mono",monospace}
@@ -145,8 +145,17 @@ details.full summary::before{content:"▸ "}details.full[open] summary::before{c
 .choices small{display:block;font:400 12px "IBM Plex Sans",sans-serif;color:var(--dim);margin-top:4px}
 .prog{height:6px;background:#1a1a1a;border-radius:3px;overflow:hidden;margin:6px 0 18px}.prog i{display:block;height:100%;background:var(--amber)}
 .big{font:600 44px "IBM Plex Mono",monospace;color:var(--amber)}
+.filters{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 14px}
+.filters label{font:12px "IBM Plex Mono",monospace;color:var(--dim);display:flex;gap:8px;align-items:center}
+.filters select,.filters input{background:var(--panel2);color:var(--ink);border:1px solid #3a3a3a;border-radius:2px;padding:6px 8px;font:13px "IBM Plex Mono",monospace}
+.filters input{width:130px;text-transform:uppercase}
+th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--amber)}th.on{color:var(--amber)}
+.rk td{white-space:nowrap}.rk td.nm{white-space:normal;color:#c9c4b9;font-size:14px}
+.sbar{display:inline-block;height:8px;background:var(--amber);border-radius:1px;vertical-align:middle;margin-right:8px}
+.more{margin-top:12px;color:var(--amber);border:1px solid #4a3410;padding:8px 14px;border-radius:2px;font:500 13px "IBM Plex Mono",monospace}
+@media (max-width:700px){.rk .hide{display:none}}
 .load{color:var(--dim);font:14px "IBM Plex Mono",monospace;padding:40px 0}
-@media (max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}nav{display:none}}
+@media (max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.bar{flex-wrap:wrap;padding:8px 0}nav{width:100%;overflow-x:auto}}
 @media (max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div+div{border-left:0;border-top:1px solid var(--line)}.brand span{display:none}.years .v{display:none}}
 </style>
 </head>
@@ -159,7 +168,7 @@ details.full summary::before{content:"▸ "}details.full[open] summary::before{c
       <button class="go" type="submit">GO</button>
       <ul class="drop" id="drop" role="listbox"></ul>
     </form>
-    <nav><a href="#home" id="nav-home">Home</a><a href="#backtest" id="nav-backtest">Backtest</a><a href="#method" id="nav-method">Method</a><a href="#check" id="nav-check">Check the AI</a></nav>
+    <nav><a href="#home" id="nav-home">Home</a><a href="#rankings" id="nav-rankings">Rankings</a><a href="#backtest" id="nav-backtest">Backtest</a><a href="#method" id="nav-method">Method</a><a href="#check" id="nav-check">Check the AI</a></nav>
   </div>
   <div class="tape" id="tape" aria-hidden="true"></div>
 </header>
@@ -273,7 +282,7 @@ function home(){
       <div class="chips"><a href="#NVDA-2022-03-18">NVDA 2022 · crypto risk</a><a href="#ABTC-2024-04-01">ABTC 2024 · biggest rewrite</a><a href="#LIN-2019-03-18">LIN 2019 · merger</a><a href="#TSLA">TSLA</a><a href="#AAPL">AAPL</a></div>
     </section>
     <section class="panel">
-      <div class="ph">Most rewritten filings <span class="tabs"><button id="tL" class="${state.top==='L'?'on':''}">LARGE</button><button id="tS" class="${state.top==='S'?'on':''}">SMALL</button></span></div>
+      <div class="ph"><a href="#rankings" style="text-decoration:none">Most rewritten filings ›</a> <span class="tabs"><button id="tL" class="${state.top==='L'?'on':''}">LARGE</button><button id="tS" class="${state.top==='S'?'on':''}">SMALL</button></span></div>
       <div id="top">${topTable()}</div>
     </section>
   </div>`;
@@ -355,6 +364,44 @@ async function check(){
     </tbody></table></div></section>
     <p style="margin-top:14px"><button id="reset" class="mono" style="color:var(--amber);border:1px solid #4a3410;padding:8px 12px;border-radius:2px">Start over</button></p>`;
   $('#reset').addEventListener('click', () => { if(confirm('Delete your 30 answers?')){ localStorage.removeItem(KEY); check(); } });
+}
+
+const RK = {u:'A', y:'all', sort:3, dir:-1, q:'', n:50};
+function rankings(){
+  setNav('rankings');
+  const names = Object.fromEntries(INDEX.companies.map(c => [c.t, c.n]));
+  const typical = {L: INDEX.samples.L.median_score, S: (INDEX.samples.S || INDEX.samples.L).median_score};
+  const years = [...new Set(INDEX.filings.map(f => f[1].slice(0,4)))].sort().reverse();
+  const q = RK.q.trim().toUpperCase();
+  let rows = INDEX.filings.filter(f => (RK.u === 'A' || f[2] === RK.u) && (RK.y === 'all' || f[1].startsWith(RK.y))
+    && (!q || f[0].startsWith(q) || (names[f[0]] || '').toUpperCase().includes(q)));
+  rows.sort((a,b) => { const x = a[RK.sort], y = b[RK.sort];
+    if(x == null) return 1; if(y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * RK.dir; });
+  const top = Math.max(...rows.map(f => f[3]), 0.01);
+  const head = [['#',null],['Ticker',0],['Company',null,'hide'],['Filed',1],['Cap',2,'hide'],['Change score',3],['× typical',3,'hide'],['Text new',4,'hide'],['Serious (AI)',6,'hide'],['6M vs SPY',5]];
+  $('#view').innerHTML = `<h1>Biggest rewrites</h1>
+    <p class="lede" style="margin-bottom:18px">Every 10-K in the study, ranked by how much its Risk Factors changed from the year before. Filter by company size or year, click a column to sort, and click any row to open that filing.</p>
+    <div class="filters">
+      <span class="tabs" id="rk-u">${[['A','ALL'],['L','LARGE CAP'],['S','SMALL CAP']].map(([v,l]) => `<button data-u="${v}" class="${RK.u===v?'on':''}">${l}</button>`).join('')}</span>
+      <label>YEAR <select id="rk-y"><option value="all">All years</option>${years.map(y => `<option${RK.y===y?' selected':''}>${y}</option>`).join('')}</select></label>
+      <label>FIND <input id="rk-q" value="${esc(RK.q)}" placeholder="ticker" spellcheck="false"></label>
+      <span class="mono dim" style="font-size:12px">${rows.length.toLocaleString()} filings</span>
+    </div>
+    <section class="panel" style="overflow-x:auto"><table class="rk"><thead><tr>${head.map(([l,k,c]) => `<th class="${k==null?'':'sort'} ${k===RK.sort?'on':''} ${c||''} ${[3,5,6,4].includes(k)||l==='#'?'r':''}" ${k==null?'':`data-k="${k}"`}>${l}${k===RK.sort && l!=='× typical' ? (RK.dir<0?' ▾':' ▴') : ''}</th>`).join('')}</tr></thead><tbody>
+    ${rows.slice(0, RK.n).map((f,i) => `<tr data-go="${esc(f[0])}-${esc(f[1])}"><td class="r dim">${i+1}</td><td class="mono" style="color:var(--amber)">${esc(f[0])}</td><td class="nm hide">${esc(names[f[0]] || '')}</td><td class="mono dim">${esc(f[1])}</td>
+      <td class="hide"><span class="tag ${f[2]==='S'?'s':''}">${f[2]==='S'?'SMALL':'LARGE'}</span></td>
+      <td class="r mono"><span class="sbar" style="width:${Math.round(f[3]/top*60)}px"></span>${f[3].toFixed(3)}</td>
+      <td class="r mono hide">${(f[3]/typical[f[2]]).toFixed(1)}×</td><td class="r mono hide">${f[4]}%</td>
+      <td class="r mono hide ${f[6]?'':'dim'}">${f[6]} of 4</td><td class="r mono ${cls(f[5])}">${pct(f[5])}</td></tr>`).join('')}
+    </tbody></table></section>
+    ${rows.length > RK.n ? `<button class="more" id="rk-more">Show 50 more (${rows.length - RK.n} left)</button>` : ''}
+    <p class="dim" style="font-size:13px;margin-top:14px">× typical: the score divided by the median filing in the same sample. Serious (AI): how many of the 4 most-changed paragraphs the AI labeled new risk or more severe, a rough guess. 6M vs SPY: the stock's return over the 6 months after filing minus the S&amp;P 500's.</p>`;
+  $('#rk-u').addEventListener('click', e => { const b = e.target.closest('button'); if(b){ RK.u = b.dataset.u; RK.n = 50; rankings(); } });
+  $('#rk-y').addEventListener('change', e => { RK.y = e.target.value; RK.n = 50; rankings(); });
+  $('#rk-q').addEventListener('input', e => { RK.q = e.target.value; RK.n = 50; const pos = e.target.selectionStart; rankings(); const el = $('#rk-q'); el.focus(); el.setSelectionRange(pos, pos); });
+  document.querySelectorAll('th.sort').forEach(th => th.addEventListener('click', () => { const k = +th.dataset.k;
+    RK.dir = RK.sort === k ? -RK.dir : (k === 0 || k === 1 ? 1 : -1); RK.sort = k; rankings(); }));
+  $('#rk-more')?.addEventListener('click', () => { RK.n += 50; rankings(); });
 }
 
 function priceChart(svg, px){
@@ -440,6 +487,7 @@ function route(){
   if(h === 'backtest') return backtest();
   if(h === 'method') return method();
   if(h === 'check') return check();
+  if(h === 'rankings') return rankings();
   const m = h.match(/^(.+?)(?:-(\d{4}-\d{2}-\d{2}))?$/);
   show(m[1].toUpperCase(), m[2]);
 }

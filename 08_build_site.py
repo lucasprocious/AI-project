@@ -208,7 +208,7 @@ def check_sample():
 def main():
     names = company_names()
     (SITE / "data" / "t").mkdir(parents=True, exist_ok=True)
-    index = {"samples": {}, "companies": []}
+    index = {"samples": {}, "companies": [], "filings": []}
     by_letter = {}
     for code in SAMPLES:
         summary, companies = build_sample(code, names)
@@ -219,6 +219,9 @@ def main():
             index["companies"].append({"t": t, "n": c["name"], "u": code, "k": len(c["filings"]),
                                        "max": max((f["score"] or 0) for f in c["filings"])})
             by_letter.setdefault(t[0].upper(), {})[t] = c
+            for f in c["filings"]:
+                serious = sum(v for k, v in f["counts"].items() if k in ("new risk", "risk got more severe"))
+                index["filings"].append([t, f["d"], code, f["score"], f["pct"], f["ex6"], serious])
     index["companies"].sort(key=lambda c: c["t"])
     check = check_sample()
     (SITE / "data" / "check.json").write_text(json.dumps(check, separators=(",", ":")))
