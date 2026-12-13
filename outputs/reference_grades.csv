@@ -1,0 +1,31 @@
+n,ticker,filing_date,reference_label,reason,qwen_v1,qwen_v2
+1,SPGI,2019-02-13,risk got more severe,Last year only said cyberattacks could happen; now says they happen regularly (full 2018 text checked).,risk got more severe,just rewording
+2,AMAT,2025-12-12,just rewording,Summary sentence of the same supply-chain risk covered in all three of last year's paragraphs.,just rewording,just rewording
+3,LRCX,2025-08-11,risk got more severe,Trade/supply risk was covered; now extends it to customers' supply and adds rare-earth concentration.,risk got more severe,just rewording
+4,AAPL,2020-10-30,risk got more severe,"Last year: pandemics could disrupt suppliers. Now: COVID has disrupted supply, closed stores.",new risk,risk got more severe
+5,CVX,2025-02-21,risk got more severe,"Same ESG-reporting risk, plus a concrete new development: EPA changes expected to raise reported methane intensity.",risk got more severe,just rewording
+6,IBM,2024-02-26,just rewording,Last year already said it regularly addresses attacks (full text checked); adds MOVEit as an example.,risk got more severe,just rewording
+7,UNH,2023-02-24,just rewording,"Same data-integrity risk, restated.",risk got more severe,just rewording
+8,JNJ,2021-02-22,risk got more severe,Last year listed pandemics generically (full text checked); now COVID has actually hurt sales.,new risk,new risk
+9,PANW,2026-09-10,risk got more severe,"Tax-law-change risk was covered; now names Pillar Two's 15% minimum tax (absent last year, full text checked).",new risk,just rewording
+10,DE,2019-12-19,new risk,LIBOR phase-out not mentioned anywhere last year (full text checked); a different risk from rate moves.,new risk,just rewording
+11,MMM,2025-02-05,new risk,Last year was about completing the Solventum spin-off; dependence on post-separation agreements is new.,new risk,just rewording
+12,PEP,2026-02-03,just rewording,"Same consumer-preferences paragraph with a few list items added (AI shopping agents, SNAP).",new risk,just rewording
+13,SLB,2020-01-22,just rewording,Climate and fracking regulation both covered last year.,new risk,new risk
+14,RTX,2024-02-05,just rewording,"A cross-reference to Item 5, not a risk; buyback risk covered last year.",just rewording,just rewording
+15,AXP,2023-02-10,just rewording,Nearly identical to last year's paragraph 2.,risk got more severe,just rewording
+16,AVGO,2023-12-14,new risk,Tax-audit exposure from VMware's time in Dell's tax group; Dell not mentioned last year (full text checked).,new risk,just rewording
+17,UPS,2021-02-22,risk got more severe,Last year listed pandemics generically; now COVID is ongoing and hitting operations.,new risk,new risk
+18,KO,2019-02-21,new risk,Reliance on third-party providers and partners not covered last year (full text checked).,new risk,just rewording
+19,ISRG,2024-01-31,risk got more severe,War and supply disruption were covered (Ukraine); now a new conflict with Red Sea shipping effects.,new risk,new risk
+20,NVDA,2024-02-21,just rewording,Taiwan supply dependence was already in last year's paragraph 1.,new risk,new risk
+21,QCOM,2020-11-04,new risk,No pandemic mentioned anywhere in last year's 10-K (full text checked).,new risk,new risk
+22,CVS,2025-02-12,new risk,ACO REACH / CMS Innovation Center models not mentioned last year (full text checked).,new risk,new risk
+23,AMT,2025-02-25,just rewording,"Same integration paragraph, one sentence added.",risk got more severe,just rewording
+24,CMCSA,2023-02-03,just rewording,Identical to last year's paragraph 2.,risk got more severe,just rewording
+25,MDLZ,2023-02-03,just rewording,"Same ESG-goals risk, expanded wording.",risk got more severe,just rewording
+26,PFE,2021-02-25,just rewording,Bullet restating the drug-development uncertainty covered last year.,risk got more severe,just rewording
+27,SO,2019-02-20,risk got more severe,"Same Vogtle risk, now says monthly construction targets must rise significantly and productivity must improve.",new risk,just rewording
+28,UNP,2025-02-07,just rewording,Same cyber paragraph; adds a sentence that AI may intensify attacks.,risk got more severe,risk got more severe
+29,RTX,2023-02-07,new risk,Risk of not getting debt at good rates was not a risk factor last year (full text checked).,just rewording,just rewording
+30,SYK,2026-02-11,just rewording,Garbled fragment from text extraction; no new substance.,risk got more severe,just rewording
