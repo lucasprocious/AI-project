@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10-K change terminal</title>
+<meta name="claude:search" content="A Bloomberg-terminal style website for exploring how much companies rewrote the Risk Factors in their 10-K filings each year. Search a ticker with autocomplete, see change scores by year, AI labels and summaries of what changed, side-by-side paragraphs with new words highlighted, and the stock versus the S&amp;P 500 afterward. Includes a backtest of whether changes predicted returns for large and small caps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--panel:#0b0b0b;--panel2:#121212;--line:#262626;--ink:#e9e6df;--dim:#8f8a80;--amber:#ffa028;--amber2:#ffcf8a;--up:#3fd17a;--down:#ff5a4e;--blue:#5aa2ff;--bar:#3a4a63}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.mono,.num,input,.tag,.k,th{font-family:"IBM Plex Mono",ui-monospace,monospace}
+a{color:var(--amber)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 max(16px,2.5vw)}
+
+/* top bar */
+header{position:sticky;top:0;z-index:20;background:#000;border-bottom:1px solid var(--line)}
+.bar{position:relative;z-index:2;display:flex;align-items:center;gap:16px;min-height:60px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);flex:none}
+.brand b{background:var(--amber);color:#000;font:600 15px "IBM Plex Mono",monospace;padding:4px 8px;border-radius:2px}
+.brand span{font-weight:600;letter-spacing:.01em}
+.search{position:relative;flex:1;max-width:560px}
+.search input{width:100%;height:42px;background:var(--panel2);border:1px solid #3a3a3a;border-radius:3px;color:var(--amber2);font-size:16px;padding:0 64px 0 14px;text-transform:uppercase}
+.search input::placeholder{color:#6b665d;text-transform:none}
+.search input:focus{border-color:var(--amber);outline:none}
+.search .go{position:absolute;right:6px;top:6px;height:30px;padding:0 10px;background:var(--amber);color:#000;font:600 13px "IBM Plex Mono",monospace;border-radius:2px}
+.drop{position:absolute;left:0;right:0;top:46px;background:#0d0d0d;border:1px solid #3a3a3a;border-radius:3px;list-style:none;margin:0;padding:4px 0;display:none;max-height:60vh;overflow:auto;box-shadow:0 12px 30px #000}
+.drop.open{display:block}
+.drop li{display:grid;grid-template-columns:76px 1fr auto;gap:12px;align-items:center;padding:9px 14px;cursor:pointer}
+.drop li[aria-selected=true],.drop li:hover{background:#1d1608}
+.drop .k{color:var(--amber);font-weight:600}
+.drop .n{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drop .m{color:var(--dim);font-size:13px}
+.drop mark{background:none;color:#fff;text-decoration:underline;text-decoration-color:var(--amber)}
+nav{display:flex;gap:4px;flex:none}
+nav a{color:var(--dim);text-decoration:none;padding:8px 10px;border-radius:2px;font:500 13px "IBM Plex Mono",monospace}
+nav a.on,nav a:hover{color:#000;background:var(--amber)}
+.tape{border-bottom:1px solid var(--line);background:#050505;overflow:hidden;white-space:nowrap}
+.tape div{display:inline-flex;gap:28px;padding:7px 0;animation:tape 70s linear infinite;font:13px "IBM Plex Mono",monospace}
+.tape a{text-decoration:none;color:var(--dim)}.tape a b{color:var(--amber);font-weight:600}
+@keyframes tape{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.tape div{animation:none}}
+
+/* panels */
+main{padding:24px 0 64px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:3px}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font:600 13px "IBM Plex Mono",monospace;color:var(--amber)}
+.ph small{color:var(--dim);font-weight:400}
+.pb{padding:14px}
+.grid{display:grid;gap:16px}
+.up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--dim)}
+h1{font:600 clamp(28px,3.6vw,46px)/1.08 "IBM Plex Sans",sans-serif;margin:0 0 12px;letter-spacing:-.01em}
+h2{font:600 22px/1.2 "IBM Plex Sans",sans-serif;margin:0}
+p{margin:0 0 10px}
+
+/* home */
+.hero{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+.lede{color:#c9c4b9;font-size:17px;max-width:62ch}
+.facts{display:flex;flex-wrap:wrap;gap:8px 28px;margin:18px 0 22px}
+.facts div{font:500 26px "IBM Plex Mono",monospace;color:var(--amber)}
+.facts span{display:block;font:13px "IBM Plex Sans",sans-serif;color:var(--dim)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--dim);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid #1a1a1a;font-variant-numeric:tabular-nums}
+td.r,th.r{text-align:right}
+tbody tr{cursor:pointer}tbody tr:hover{background:#1a1408}
+.matrix td{font:500 17px "IBM Plex Mono",monospace;padding:14px 10px}
+.matrix td:first-child{font:600 15px "IBM Plex Sans",sans-serif}
+.matrix .p{display:block;font:13px "IBM Plex Mono",monospace;color:var(--dim)}
+.tabs{display:flex;gap:4px}
+.tabs button{font:500 12px "IBM Plex Mono",monospace;color:var(--dim);padding:4px 8px;border:1px solid var(--line);border-radius:2px}
+.tabs button.on{color:#000;background:var(--amber);border-color:var(--amber)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips a{font:500 13px "IBM Plex Mono",monospace;text-decoration:none;color:var(--amber2);border:1px solid #4a3410;padding:6px 10px;border-radius:2px}
+.chips a:hover{background:#1d1608}
+
+/* company */
+.co{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:18px}
+.co .k{font-size:clamp(34px,5vw,52px);font-weight:600;color:var(--amber);line-height:1}
+.co .n{font-size:22px;font-weight:600}
+.tag{font-size:12px;color:#000;background:var(--blue);padding:2px 6px;border-radius:2px}
+.tag.s{background:#c084fc}
+.two{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.years{display:flex;align-items:flex-end;gap:8px;height:200px;position:relative;padding-top:18px}
+.years button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:6px;min-height:44px}
+.years i{display:block;width:100%;max-width:64px;background:var(--bar);border-radius:2px 2px 0 0;transition:background .15s}
+.years button:hover i{background:#56698a}
+.years button.on i{background:var(--amber)}
+.years em{font:12px "IBM Plex Mono",monospace;color:var(--dim);font-style:normal}
+.years button.on em{color:var(--amber)}
+.years .v{font:11px "IBM Plex Mono",monospace;color:var(--dim)}
+.years button.on .v{color:var(--ink)}
+.avg{position:absolute;left:0;right:0;border-top:1px dashed #6b665d;pointer-events:none}
+.avg span{position:absolute;right:0;top:-18px;font:11px "IBM Plex Mono",monospace;color:var(--dim);background:var(--panel);padding:0 4px}
+.metrics{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.metrics div{background:var(--panel);padding:12px 14px}
+.metrics span{display:block;font:12px "IBM Plex Mono",monospace;color:var(--dim)}
+.metrics b{display:block;font:500 26px "IBM Plex Mono",monospace;margin-top:2px}
+.metrics small{color:var(--dim);font-size:12px}
+.badges{display:flex;flex-wrap:wrap;gap:6px}
+.badge{font:600 12px "IBM Plex Mono",monospace;padding:3px 8px;border-radius:2px;color:#000;white-space:nowrap}
+.b-new{background:#ff5a4e}.b-sev{background:#ffa028}.b-less{background:#3fd17a}.b-rew{background:#5c5c5c;color:#eee}.b-rem{background:#5aa2ff}
+.ai{border-left:3px solid var(--amber);padding:2px 0 2px 14px;font-size:16px;color:#ded9cf}
+.para{border:1px solid var(--line);border-radius:3px;margin-bottom:12px;background:var(--panel)}
+.para .h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:9px 12px;border-bottom:1px solid var(--line);font:12px "IBM Plex Mono",monospace;color:var(--dim)}
+.para .s{padding:10px 12px 0;color:var(--amber2);font-size:14px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cols>div{padding:10px 12px 12px;font-size:14px;color:#bdb8ad}
+.cols>div+div{border-left:1px solid var(--line)}
+.cols h4{margin:0 0 6px;font:500 11px "IBM Plex Mono",monospace;color:var(--dim)}
+.cols mark{background:#3d2a07;color:#ffd79a;padding:0 1px}
+svg text{font:11px "IBM Plex Mono",monospace;fill:var(--dim)}
+.legend{display:flex;gap:16px;font:12px "IBM Plex Mono",monospace;color:var(--dim)}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+
+/* backtest */
+.qrow{display:grid;grid-template-columns:84px minmax(0,1fr) 70px;gap:10px;align-items:center;padding:6px 0;font:13px "IBM Plex Mono",monospace}
+.qbar{position:relative;height:18px;background:#111;border-radius:2px}
+.qbar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid #555}
+.qbar i{position:absolute;top:0;bottom:0;border-radius:2px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.steps div{border:1px solid var(--line);border-radius:3px;padding:12px;background:var(--panel)}
+.steps b{display:block;color:var(--amber);font:600 13px "IBM Plex Mono",monospace;margin-bottom:4px}
+footer{border-top:1px solid var(--line);color:var(--dim);font-size:13px;padding:18px 0 28px}
+.load{color:var(--dim);font:14px "IBM Plex Mono",monospace;padding:40px 0}
+@media (max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}nav{display:none}}
+@media (max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div+div{border-left:0;border-top:1px solid var(--line)}.brand span{display:none}.years .v{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#home"><b>10-K</b><span>Change Terminal</span></a>
+    <form class="search" id="sform" role="search" autocomplete="off">
+      <input id="q" type="text" placeholder="Ticker or company (try NV)" aria-label="Search ticker" role="combobox" aria-expanded="false" aria-controls="drop" spellcheck="false">
+      <button class="go" type="submit">GO</button>
+      <ul class="drop" id="drop" role="listbox"></ul>
+    </form>
+    <nav><a href="#home" id="nav-home">Home</a><a href="#backtest" id="nav-backtest">Backtest</a><a href="#method" id="nav-method">Method</a></nav>
+  </div>
+  <div class="tape" id="tape" aria-hidden="true"></div>
+</header>
+<main class="wrap" id="view"><p class="load">Loading data…</p></main>
+<footer class="wrap">Data: SEC EDGAR 10-K filings (Item 1A Risk Factors), 2018–2026; prices from Yahoo Finance. Returns are vs. SPY, starting the trading day after each filing. Change scores from sentence embeddings (MiniLM); labels and summaries from Qwen3 8B running locally. Code: <a href="https://github.com/lucasprocious/AI-project">github.com/lucasprocious/AI-project</a></footer>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = (v, d = 1) => v == null ? 'n/a' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(d) + '%';
+const cls = v => v == null ? 'dim' : v > 0 ? 'up' : v < 0 ? 'down' : '';
+const yr = d => d.slice(0, 4);
+const BADGE = {'new risk':['b-new','NEW RISK'],'risk got more severe':['b-sev','MORE SEVERE'],'risk got less severe':['b-less','LESS SEVERE'],'just rewording':['b-rew','REWORDING'],'removed risk':['b-rem','REMOVED']};
+const badge = c => BADGE[c] ? `<span class="badge ${BADGE[c][0]}">${BADGE[c][1]}</span>` : '';
+const SAMPLE = {L:'Large cap', S:'Small cap'};
+let INDEX = null, cache = {}, state = {top:'L'};
+
+async function getJSON(url){ const r = await fetch(url); if(!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
+async function company(t){
+  const L = t[0].toUpperCase();
+  if(!cache[L]) cache[L] = getJSON('data/t/' + encodeURIComponent(L) + '.json');
+  return (await cache[L])[t];
+}
+
+/* ---------- search with autocomplete ---------- */
+const q = $('#q'), drop = $('#drop');
+let hits = [], sel = 0;
+function rank(c, s){
+  const t = c.t, n = c.n.toUpperCase();
+  if(t === s) return 0; if(t.startsWith(s)) return 1; if(n.startsWith(s)) return 2;
+  if(t.includes(s)) return 3; if(n.includes(s)) return 4;
+  // tolerate one typo in the ticker: same length, one letter off
+  if(s.length >= 2 && t.length === s.length && [...t].filter((ch,i) => ch !== s[i]).length === 1) return 5;
+  return 99;
+}
+function hl(text, s){
+  const i = text.toUpperCase().indexOf(s);
+  return i < 0 ? esc(text) : esc(text.slice(0,i)) + '<mark>' + esc(text.slice(i, i + s.length)) + '</mark>' + esc(text.slice(i + s.length));
+}
+function suggest(){
+  const s = q.value.trim().toUpperCase();
+  if(!s || !INDEX){ close(); return; }
+  hits = INDEX.companies.map(c => [rank(c, s), c]).filter(x => x[0] < 99)
+    .sort((a,b) => a[0] - b[0] || a[1].t.localeCompare(b[1].t)).slice(0, 8).map(x => x[1]);
+  sel = 0;
+  drop.innerHTML = hits.length ? hits.map((c,i) => `<li role="option" id="opt${i}" aria-selected="${i===0}" data-t="${esc(c.t)}"><span class="k">${hl(c.t,s)}</span><span class="n">${hl(c.n,s)}</span><span class="m">${SAMPLE[c.u]} · max ${c.max.toFixed(2)}</span></li>`).join('')
+    : `<li><span class="k">—</span><span class="n dim">No match in the 240 companies</span><span></span></li>`;
+  drop.classList.add('open'); q.setAttribute('aria-expanded','true');
+}
+function close(){ drop.classList.remove('open'); q.setAttribute('aria-expanded','false'); }
+function move(d){
+  if(!hits.length) return;
+  sel = (sel + d + hits.length) % hits.length;
+  [...drop.children].forEach((li,i) => li.setAttribute('aria-selected', i === sel));
+  drop.children[sel].scrollIntoView({block:'nearest'});
+}
+function go(t){ close(); q.value = ''; q.blur(); location.hash = t; }
+q.addEventListener('input', suggest);
+q.addEventListener('focus', suggest);
+q.addEventListener('keydown', e => {
+  if(e.key === 'ArrowDown'){ e.preventDefault(); move(1); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); move(-1); }
+  else if(e.key === 'Escape'){ close(); q.blur(); }
+});
+$('#sform').addEventListener('submit', e => { e.preventDefault(); if(hits[sel]) go(hits[sel].t); });
+drop.addEventListener('mousedown', e => { const li = e.target.closest('li[data-t]'); if(li){ e.preventDefault(); go(li.dataset.t); } });
+document.addEventListener('click', e => { if(!e.target.closest('.search')) close(); });
+document.addEventListener('keydown', e => { if(e.key === '/' && document.activeElement !== q){ e.preventDefault(); q.focus(); } });
+
+/* ---------- views ---------- */
+function setNav(id){ document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.id === 'nav-' + id)); }
+
+function topTable(){
+  const s = INDEX.samples[state.top];
+  return `<table><thead><tr><th>#</th><th>Ticker</th><th>Filed</th><th class="r">Score</th><th class="r">Text new</th><th class="r">6M vs SPY</th></tr></thead><tbody>
+  ${s.top.map((r,i) => `<tr data-go="${esc(r.t)}-${esc(r.d)}"><td class="dim">${i+1}</td><td class="mono" style="color:var(--amber)">${esc(r.t)}</td><td class="mono dim">${esc(r.d)}</td><td class="r mono">${r.score.toFixed(3)}</td><td class="r mono">${r.pct}%</td><td class="r mono ${cls(r.ex6)}">${pct(r.ex6)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+function home(){
+  setNav('home');
+  const L = INDEX.samples.L, S = INDEX.samples.S || {companies:0, filings:0, comparisons:0};
+  $('#view').innerHTML = `
+  <div class="grid hero">
+    <section>
+      <h1>Companies quietly rewrite their 10-K risk factors. Did it predict their stock?</h1>
+      <p class="lede">This terminal compares every 10-K's Risk Factors with the year before, uses AI to say what changed, and tracks the stock against the S&amp;P 500 afterward. The famous “Lazy Prices” paper says big changes mean bad news. For 2018–2026, the answer was no: neither the amount nor the type of change predicted returns.</p>
+      <div class="facts">
+        <div>${L.companies + S.companies}<span>companies</span></div>
+        <div>${(L.filings + S.filings).toLocaleString()}<span>10-K filings</span></div>
+        <div>${(L.comparisons + S.comparisons).toLocaleString()}<span>year-over-year comparisons</span></div>
+        <div>${L.median_score.toFixed(3)}<span>typical change score</span></div>
+      </div>
+      <div class="panel">
+        <div class="ph">Does a 10-K change predict the next 6 months? <small>most minus least changed, vs. SPY</small></div>
+        <div class="pb" style="padding:0 4px">
+          <table class="matrix"><thead><tr><th></th><th>Amount of change</th><th>Type of change (AI)</th></tr></thead><tbody>
+            <tr><td>Large caps</td><td>+0.8%<span class="p">p = 0.74</span></td><td>+0.2%<span class="p">p = 1.00</span></td></tr>
+            <tr><td>Small caps</td><td>0.0%<span class="p">p = 1.00</span></td><td>+6.4%<span class="p">p = 0.11</span></td></tr>
+          </tbody></table>
+        </div>
+      </div>
+      <p class="dim" style="margin-top:14px;font-size:13px">Lazy Prices predicts negative numbers. None is statistically significant. Try a company:</p>
+      <div class="chips"><a href="#NVDA-2022-03-18">NVDA 2022 · crypto risk</a><a href="#ABTC-2024-04-01">ABTC 2024 · biggest rewrite</a><a href="#LIN-2019-03-18">LIN 2019 · merger</a><a href="#TSLA">TSLA</a><a href="#AAPL">AAPL</a></div>
+    </section>
+    <section class="panel">
+      <div class="ph">Most rewritten filings <span class="tabs"><button id="tL" class="${state.top==='L'?'on':''}">LARGE</button><button id="tS" class="${state.top==='S'?'on':''}">SMALL</button></span></div>
+      <div id="top">${topTable()}</div>
+    </section>
+  </div>`;
+  for(const u of ['L','S']) $('#t'+u)?.addEventListener('click', () => { state.top = u; home(); });
+}
+
+function bars(rows, max){
+  return rows.map(r => {
+    const w = Math.min(50, Math.abs(r.v) / max * 50);
+    const left = r.v >= 0 ? 50 : 50 - w;
+    return `<div class="qrow"><span>${esc(r.g)}</span><div class="qbar"><i style="left:${left}%;width:${w}%;background:${r.v>=0?'var(--up)':'var(--down)'}"></i></div><span class="r ${cls(r.v)}" style="text-align:right">${pct(r.v)}</span></div>`;
+  }).join('');
+}
+
+function backtest(){
+  setNav('backtest');
+  const panel = (code) => {
+    const s = INDEX.samples[code]; if(!s) return '';
+    const q = s.quintiles.map(r => ({g:r.g.replace(' (low)',' low').replace(' (high)',' high'), v:r.ex6}));
+    const t = s.types.filter(r => r.grouping === 'type').map(r => ({g:r.g.replace('Mostly ','').replace('new / more severe','serious'), v:r.ex6}));
+    const max = Math.max(0.06, ...q.map(r => Math.abs(r.v)), ...t.map(r => Math.abs(r.v)));
+    return `<section class="panel"><div class="ph">${SAMPLE[code]}s <small>${s.companies} companies · ${s.comparisons} filings</small></div><div class="pb">
+      <p class="dim" style="font-size:13px">Average 6-month return vs. SPY, by change-score quintile (Q1 = least changed)</p>${bars(q,max)}
+      <p class="dim" style="font-size:13px;margin-top:16px">By what the AI found in the 4 most-changed paragraphs</p>${bars(t,max)}
+    </div></section>`;
+  };
+  $('#view').innerHTML = `<h1>Backtest: no Lazy Prices effect</h1>
+    <p class="lede" style="margin-bottom:20px">If changes were bad news, the bars would slope down from Q1 to Q5, and “serious” would sit below “rewording”. They don't, in either sample. Entry is the close of the first trading day after the filing, so nothing uses information from the future.</p>
+    <div class="grid two" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">${panel('L')}${panel('S')}</div>`;
+}
+
+function method(){
+  setNav('method');
+  const steps = [['Download','2,022 10-Ks from SEC EDGAR for 100 large caps and 153 small caps, 2018–2026.'],
+    ['Extract','Cut Item 1A (Risk Factors) out of each filing’s HTML.'],
+    ['Score','Split into sentences, embed with MiniLM, match each to its closest sentence last year. Change score = 1 − similarity.'],
+    ['Explain','Qwen3 8B, running locally, labels the most-changed paragraphs: new, more severe, less severe, rewording.'],
+    ['Test','Stock return minus SPY over 3 and 6 months, starting the day after filing. Compared within each year.'],
+    ['Check','Hand-labeled sample to measure the AI’s accuracy (prompt v1 vs. v2).']];
+  $('#view').innerHTML = `<h1>How it works</h1>
+    <p class="lede" style="margin-bottom:20px">Built on “Lazy Prices” (Cohen, Malloy &amp; Nguyen, Journal of Finance, 2020), which found that firms that change their 10-K language a lot tend to underperform. This project re-tests it after publication, in large and small caps, and adds an AI layer that says what kind of change it was.</p>
+    <div class="steps">${steps.map(s => `<div><b>${esc(s[0])}</b>${esc(s[1])}</div>`).join('')}</div>
+    <div class="panel" style="margin-top:20px"><div class="ph">Reading a change score</div><div class="pb">
+      <p><span class="mono" style="color:var(--amber)">0.00</span> identical to last year · <span class="mono" style="color:var(--amber)">~0.05</span> a typical filing · <span class="mono" style="color:var(--amber)">0.18</span> NVIDIA 2022, about 4× normal · <span class="mono" style="color:var(--amber)">0.48</span> the biggest rewrite (ABTC 2024)</p>
+      <p class="dim" style="margin:0">Most of every 10-K is copied from the year before, so small numbers matter.</p></div></div>`;
+}
+
+function priceChart(svg, px){
+  const draw = () => {
+    const W = svg.clientWidth || 600, H = 220, pl = 44, pr = 10, pt = 10, pb = 24;
+    const all = px.s.concat(px.b), lo = Math.min(0, ...all), hi = Math.max(0, ...all), n = px.s.length;
+    const x = i => pl + i / Math.max(1, n - 1) * (W - pl - pr), y = v => pt + (hi - v) / ((hi - lo) || 1) * (H - pt - pb);
+    const path = a => a.map((v,i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('');
+    const ticks = [lo, 0, hi].filter((v,i,a) => a.indexOf(v) === i);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    svg.innerHTML = ticks.map(v => `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v===0?'#555':'#1e1e1e'}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v>0?'+':''}${v.toFixed(0)}%</text>`).join('')
+      + `<path d="${path(px.b)}" fill="none" stroke="#7d8798" stroke-width="1.5"/><path d="${path(px.s)}" fill="none" stroke="var(--amber)" stroke-width="2"/>`
+      + `<text x="${pl}" y="${H-6}">day 1</text><text x="${W-pr}" y="${H-6}" text-anchor="end">${n-1} trading days</text>`;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(svg); draw();
+}
+
+async function show(t, date){
+  let c;
+  try { c = await company(t); } catch(err){ $('#view').innerHTML = `<p class="load">Could not load ${esc(t)}.</p>`; return; }
+  if(!c){ $('#view').innerHTML = `<p class="load">${esc(t)} isn't in the sample. Try the search box.</p>`; return; }
+  setNav('');
+  const fs = c.filings, samp = INDEX.samples[c.u];
+  let f = fs.find(x => x.d === date) || fs.reduce((a,b) => (b.score > a.score ? b : a));
+  const max = Math.max(...fs.map(x => x.score), samp.avg_score * 1.2);
+  const mult = f.score / samp.median_score;
+  const counts = Object.entries(f.counts).sort((a,b) => b[1]-a[1]);
+  const paraHTML = f.paras.map(p => {
+    const hi = p.hi.map(([s,isNew]) => isNew ? `<mark>${esc(s)}</mark>` : esc(s)).join(' ');
+    const left = p.k === 'n' ? esc(p.other) : hi, right = p.k === 'n' ? hi : esc(p.other);
+    return `<article class="para"><div class="h">${badge(p.cat || (p.k==='r' ? 'removed risk' : ''))}<span>${p.k==='n' ? 'NEW OR CHANGED THIS YEAR' : 'REMOVED FROM LAST YEAR'}</span><span>similarity ${p.sim.toFixed(2)}</span></div>
+      ${p.sum ? `<p class="s">${esc(p.sum)}</p>` : ''}
+      <div class="cols"><div><h4>${p.k==='n' ? 'LAST YEAR · CLOSEST PARAGRAPH' : 'LAST YEAR'}</h4>${left}</div><div><h4>${p.k==='n' ? 'THIS YEAR · NEW WORDS HIGHLIGHTED' : 'THIS YEAR · CLOSEST PARAGRAPH'}</h4>${right}</div></div></article>`;
+  }).join('');
+  $('#view').innerHTML = `
+    <div class="co"><span class="k">${esc(t)}</span><span class="n">${esc(c.name)}</span><span class="tag ${c.u==='S'?'s':''}">${SAMPLE[c.u].toUpperCase()}</span><span class="dim mono" style="font-size:13px">${fs.length} year-over-year comparisons</span></div>
+    <div class="grid two">
+      <section class="panel"><div class="ph">Change score by 10-K <small>click a year</small></div><div class="pb">
+        <div class="years" id="years">${fs.map(x => `<button class="${x.d===f.d?'on':''}" data-d="${esc(x.d)}" aria-label="${esc(x.d)} change score ${x.score}"><span class="v">${x.score.toFixed(3)}</span><i style="height:${Math.max(2, x.score/max*150)}px"></i><em>${yr(x.d)}</em></button>`).join('')}
+          <div class="avg" style="bottom:${24 + samp.median_score/max*150}px"><span>typical ${samp.median_score.toFixed(3)}</span></div></div>
+      </div></section>
+      <section class="panel"><div class="ph">Stock vs. SPY after filing <small>${esc(f.d)}</small></div><div class="pb">
+        ${f.px ? `<div class="legend"><span><i style="background:var(--amber)"></i>${esc(t)}</span><span><i style="background:#7d8798"></i>SPY</span></div><svg id="px" width="100%" role="img" aria-label="Price path after filing"></svg>` : '<p class="dim">No price data after this filing yet.</p>'}
+      </div></section>
+    </div>
+    <div class="grid metrics" style="margin:16px 0">
+      <div><span>CHANGE SCORE</span><b style="color:var(--amber)">${f.score.toFixed(3)}</b><small>${mult.toFixed(1)}× a typical filing</small></div>
+      <div><span>TEXT NEW OR CHANGED</span><b>${f.pct}%</b><small>of sentences</small></div>
+      <div><span>PARAGRAPHS</span><b>+${f.nc} <span class="dim" style="display:inline;font:inherit">/ −${f.nr}</span></b><small>new·changed / removed</small></div>
+      <div><span>LENGTH VS. PRIOR</span><b>${f.len > 0 ? '+' : ''}${f.len}%</b><small>${f.words.toLocaleString()} words</small></div>
+      <div><span>3M VS. SPY</span><b class="${cls(f.ex3)}">${pct(f.ex3)}</b><small>excess return</small></div>
+      <div><span>6M VS. SPY</span><b class="${cls(f.ex6)}">${pct(f.ex6)}</b><small>${f.r6 == null ? '' : 'stock alone ' + pct(f.r6)}</small></div>
+    </div>
+    <section class="panel" style="margin-bottom:16px"><div class="ph">What changed · AI <small>Qwen3 8B, local</small></div><div class="pb">
+      ${f.summary ? `<p class="ai">${esc(f.summary)}</p>` : ''}
+      ${counts.length ? `<div class="badges" style="margin-top:${f.summary?'12px':'0'}">${counts.map(([k,n]) => `${badge(k)}<span class="mono dim" style="margin-right:8px">×${n}</span>`).join('')}</div>` : '<p class="dim" style="margin:0">No paragraph changed enough to label.</p>'}
+    </div></section>
+    <div class="ph" style="border:0;padding:6px 0 10px">Most-changed paragraphs <small>${esc(f.prev)} → ${esc(f.d)}</small></div>
+    ${paraHTML || '<p class="dim">No paragraph changed enough to show.</p>'}`;
+  $('#years').addEventListener('click', e => { const b = e.target.closest('button'); if(b) location.hash = t + '-' + b.dataset.d; });
+  if(f.px) priceChart($('#px'), f.px);
+}
+
+function route(){
+  if(!INDEX) return;
+  const h = decodeURIComponent(location.hash.slice(1));
+  window.scrollTo(0, 0);
+  if(!h || h === 'home') return home();
+  if(h === 'backtest') return backtest();
+  if(h === 'method') return method();
+  const m = h.match(/^(.+?)(?:-(\d{4}-\d{2}-\d{2}))?$/);
+  show(m[1].toUpperCase(), m[2]);
+}
+window.addEventListener('hashchange', route);
+$('#view').addEventListener('click', e => { const tr = e.target.closest('tr[data-go]'); if(tr) location.hash = tr.dataset.go; });
+
+getJSON('data/index.json').then(d => {
+  INDEX = d;
+  const items = ['L','S'].flatMap(u => (d.samples[u]?.top || []).slice(0, 8)).map(r => `<a href="#${esc(r.t)}-${esc(r.d)}"><b>${esc(r.t)}</b> ${yr(r.d)} · ${r.score.toFixed(3)} · <span class="${cls(r.ex6)}">${pct(r.ex6)}</span></a>`).join('');
+  $('#tape').innerHTML = `<div>${items}${items}</div>`;
+  route();
+}).catch(err => { $('#view').innerHTML = '<p class="load">Could not load data/index.json. Serve this folder with a web server (python -m http.server).</p>'; });
+}
+</script>
+</body>
+</html>
