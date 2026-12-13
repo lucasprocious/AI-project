@@ -159,7 +159,15 @@ const badge = c => BADGE[c] ? `<span class="badge ${BADGE[c][0]}">${BADGE[c][1]}
 const SAMPLE = {L:'Large cap', S:'Small cap'};
 let INDEX = null, cache = {}, state = {top:'L'};
 
-async function getJSON(url){ const r = await fetch(url); if(!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
+// Works at .../site, .../site/ and .../site/index.html; falls back to the copy on GitHub.
+const BASE = (location.hostname.endsWith('github.io') && /\/[^\/.]+$/.test(location.pathname)) ? location.pathname + '/' : '';
+const MIRROR = 'https://raw.githubusercontent.com/lucasprocious/AI-project/main/site/';
+async function getJSON(url){
+  for(const u of [BASE + url, MIRROR + url]){
+    try { const r = await fetch(u); if(r.ok) return await r.json(); } catch(e){}
+  }
+  throw new Error('Could not load ' + url);
+}
 async function company(t){
   const L = t[0].toUpperCase();
   if(!cache[L]) cache[L] = getJSON('data/t/' + encodeURIComponent(L) + '.json');
@@ -323,7 +331,7 @@ async function show(t, date){
   const paraHTML = f.paras.map(p => {
     const hi = p.hi.map(([s,isNew]) => isNew ? `<mark>${esc(s)}</mark>` : esc(s)).join(' ');
     const left = p.k === 'n' ? esc(p.other) : hi, right = p.k === 'n' ? hi : esc(p.other);
-    return `<article class="para"><div class="h">${${p.k==='r' ? (p.sim >= 0.6 ? '<span class="badge b-rew">REWRITTEN</span>' : badge('removed risk')) : badge(p.cat)}<span>${p.k==='n' ? 'NEW OR CHANGED THIS YEAR' : p.sim >= 0.6 ? 'LAST YEAR’S VERSION · REWORDED BEYOND THE 0.85 MATCH CUTOFF' : 'REMOVED FROM LAST YEAR · NOTHING CLOSE THIS YEAR'}</span><span>similarity ${p.sim.toFixed(2)}</span></div>
+    return `<article class="para"><div class="h">${p.k==='r' ? (p.sim >= 0.6 ? '<span class="badge b-rew">REWRITTEN</span>' : badge('removed risk')) : badge(p.cat)}<span>${p.k==='n' ? 'NEW OR CHANGED THIS YEAR' : p.sim >= 0.6 ? 'LAST YEAR’S VERSION · REWORDED BEYOND THE 0.85 MATCH CUTOFF' : 'REMOVED FROM LAST YEAR · NOTHING CLOSE THIS YEAR'}</span><span>similarity ${p.sim.toFixed(2)}</span></div>
       ${p.sum ? `<p class="s">${esc(p.sum)}</p>` : ''}
       <div class="cols"><div><h4>${p.k==='n' ? 'LAST YEAR · CLOSEST PARAGRAPH' : 'LAST YEAR'}</h4>${left}</div><div><h4>${p.k==='n' ? 'THIS YEAR · NEW WORDS HIGHLIGHTED' : 'THIS YEAR · CLOSEST PARAGRAPH'}</h4>${right}</div></div></article>`;
   }).join('');
@@ -374,7 +382,7 @@ getJSON('data/index.json').then(d => {
   const items = ['L','S'].flatMap(u => (d.samples[u]?.top || []).slice(0, 8)).map(r => `<a href="#${esc(r.t)}-${esc(r.d)}"><b>${esc(r.t)}</b> ${yr(r.d)} · ${r.score.toFixed(3)} · <span class="${cls(r.ex6)}">${pct(r.ex6)}</span></a>`).join('');
   $('#tape').innerHTML = `<div>${items}${items}</div>`;
   route();
-}).catch(err => { $('#view').innerHTML = '<p class="load">Could not load data/index.json. Serve this folder with a web server (python -m http.server).</p>'; });
+}).catch(err => { $('#view').innerHTML = '<p class="load">Could not load the data. Check your internet connection and refresh the page.</p>'; });
 }
 </script>
 </body>
