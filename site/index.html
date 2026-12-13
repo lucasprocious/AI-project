@@ -127,6 +127,24 @@ svg text{font:11px "IBM Plex Mono",monospace;fill:var(--dim)}
 .steps div{border:1px solid var(--line);border-radius:3px;padding:12px;background:var(--panel)}
 .steps b{display:block;color:var(--amber);font:600 13px "IBM Plex Mono",monospace;margin-bottom:4px}
 footer{border-top:1px solid var(--line);color:var(--dim);font-size:13px;padding:18px 0 28px}
+.pts{list-style:none;margin:0;padding:12px 14px 4px;display:grid;gap:8px}
+.pts li{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;font-size:14px;color:#d6d1c6}
+.pts li>b{font:600 11px/22px "IBM Plex Mono",monospace;color:var(--dim)}
+.pts q{display:block;color:#ffd79a;quotes:"“" "”"}
+.pts q+q{margin-top:4px}
+.pts q.gone{color:#a8a39a;text-decoration:line-through;text-decoration-color:#6b665d}
+details.full{border-top:1px solid var(--line);margin-top:8px}
+details.full summary{cursor:pointer;padding:9px 14px;font:500 12px "IBM Plex Mono",monospace;color:var(--amber);list-style:none}
+details.full summary::-webkit-details-marker{display:none}
+details.full summary::before{content:"▸ "}details.full[open] summary::before{content:"▾ "}
+.chk p.txt{font-size:15px;color:var(--ink)}
+.chk .old{font-size:14px;color:#a8a39a;border-left:2px solid var(--line);padding-left:12px;margin:8px 0}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:14px}
+.choices button{border:1px solid #3a3a3a;border-radius:3px;padding:12px;font:600 13px "IBM Plex Mono",monospace;text-align:left;background:var(--panel2)}
+.choices button:hover{border-color:var(--amber);color:var(--amber)}
+.choices small{display:block;font:400 12px "IBM Plex Sans",sans-serif;color:var(--dim);margin-top:4px}
+.prog{height:6px;background:#1a1a1a;border-radius:3px;overflow:hidden;margin:6px 0 18px}.prog i{display:block;height:100%;background:var(--amber)}
+.big{font:600 44px "IBM Plex Mono",monospace;color:var(--amber)}
 .load{color:var(--dim);font:14px "IBM Plex Mono",monospace;padding:40px 0}
 @media (max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}nav{display:none}}
 @media (max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div+div{border-left:0;border-top:1px solid var(--line)}.brand span{display:none}.years .v{display:none}}
@@ -141,7 +159,7 @@ footer{border-top:1px solid var(--line);color:var(--dim);font-size:13px;padding:
       <button class="go" type="submit">GO</button>
       <ul class="drop" id="drop" role="listbox"></ul>
     </form>
-    <nav><a href="#home" id="nav-home">Home</a><a href="#backtest" id="nav-backtest">Backtest</a><a href="#method" id="nav-method">Method</a></nav>
+    <nav><a href="#home" id="nav-home">Home</a><a href="#backtest" id="nav-backtest">Backtest</a><a href="#method" id="nav-method">Method</a><a href="#check" id="nav-check">Check the AI</a></nav>
   </div>
   <div class="tape" id="tape" aria-hidden="true"></div>
 </header>
@@ -294,13 +312,49 @@ function method(){
     ['Score','Split into sentences, embed with MiniLM, match each to its closest sentence last year. Change score = 1 − similarity.'],
     ['Explain','Qwen3 8B, running locally, labels the most-changed paragraphs: new, more severe, less severe, rewording.'],
     ['Test','Stock return minus SPY over 3 and 6 months, starting the day after filing. Compared within each year.'],
-    ['Check','Hand-labeled sample to measure the AI’s accuracy (prompt v1 vs. v2).']];
+    ['Check','Hand-label 30 random paragraphs on the Check the AI page to measure the AI’s accuracy (prompt v1 vs. v2).']];
   $('#view').innerHTML = `<h1>How it works</h1>
     <p class="lede" style="margin-bottom:20px">Built on “Lazy Prices” (Cohen, Malloy &amp; Nguyen, Journal of Finance, 2020), which found that firms that change their 10-K language a lot tend to underperform. This project re-tests it after publication, in large and small caps, and adds an AI layer that says what kind of change it was.</p>
     <div class="steps">${steps.map(s => `<div><b>${esc(s[0])}</b>${esc(s[1])}</div>`).join('')}</div>
     <div class="panel" style="margin-top:20px"><div class="ph">Reading a change score</div><div class="pb">
       <p><span class="mono" style="color:var(--amber)">0.00</span> identical to last year · <span class="mono" style="color:var(--amber)">~0.05</span> a typical filing · <span class="mono" style="color:var(--amber)">0.18</span> NVIDIA 2022, about 4× normal · <span class="mono" style="color:var(--amber)">0.48</span> the biggest rewrite (ABTC 2024)</p>
       <p class="dim" style="margin:0">Most of every 10-K is copied from the year before, so small numbers matter.</p></div></div>`;
+}
+
+const CHOICES = [['new risk','New risk','Topic not covered last year'],['risk got more severe','More severe','Same topic, bigger / likelier / happening'],
+  ['risk got less severe','Less severe','Same topic, smaller / resolved'],['just rewording','Just rewording','Same substance, new words'],['not sure','Not sure','Skip this one']];
+const KEY = 'tenk-handcheck';
+let CHECK = null;
+async function check(){
+  setNav('check');
+  if(!CHECK) CHECK = await getJSON('data/check.json');
+  let ans = {}; try { ans = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch(e){}
+  const done = CHECK.filter((_,i) => ans[i]).length, i = CHECK.findIndex((_,j) => !ans[j]);
+  const head = `<h1>Check the AI</h1><p class="lede">30 randomly chosen paragraphs (large caps, fixed seed). Label each one yourself, without seeing the AI’s answer. At the end you get how often each AI version agreed with you. Answers are saved in this browser.</p>
+    <div class="mono dim" style="font-size:13px">${done} of ${CHECK.length} labeled</div><div class="prog"><i style="width:${done/CHECK.length*100}%"></i></div>`;
+  if(i >= 0){
+    const c = CHECK[i];
+    $('#view').innerHTML = head + `<section class="panel chk"><div class="ph">${esc(c.t)} · 10-K filed ${esc(c.d)} <small>paragraph ${i+1} of ${CHECK.length}</small></div><div class="pb">
+      <h4 class="mono dim" style="margin:0 0 6px;font-size:12px">THIS YEAR</h4><p class="txt">${esc(c.text)}</p>
+      <h4 class="mono dim" style="margin:16px 0 6px;font-size:12px">LAST YEAR’S MOST SIMILAR PARAGRAPHS</h4>${c.last.map((x,k) => `<p class="old">[${k+1}] ${esc(x)}</p>`).join('')}
+      <div class="choices">${CHOICES.map(([v,l,h]) => `<button data-v="${esc(v)}">${l}<small>${h}</small></button>`).join('')}</div>
+    </div></section>`;
+    $('.choices').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return;
+      ans[i] = b.dataset.v; localStorage.setItem(KEY, JSON.stringify(ans)); window.scrollTo(0,0); check(); });
+    return;
+  }
+  const graded = CHECK.map((c,j) => ({...c, you: ans[j]})).filter(c => c.you !== 'not sure');
+  const agree = v => graded.length ? graded.filter(c => c[v] === c.you).length / graded.length : 0;
+  const short = v => (CHOICES.find(c => c[0] === v) || [, v || '—'])[1];
+  $('#view').innerHTML = head + `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin-bottom:16px">
+      <div class="panel pb"><div class="mono dim" style="font-size:12px">PROMPT v1 · 1 closest paragraph</div><div class="big">${Math.round(agree('v1')*100)}%</div><div class="dim">agreed with you on ${graded.length} paragraphs</div></div>
+      <div class="panel pb"><div class="mono dim" style="font-size:12px">PROMPT v2 · 3 paragraphs + rules + examples</div><div class="big">${Math.round(agree('v2')*100)}%</div><div class="dim">agreed with you on ${graded.length} paragraphs</div></div></div>
+    <section class="panel"><div class="ph">Every paragraph <small>you vs. the AI</small></div><div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Filing</th><th>You</th><th>v1</th><th>v2</th></tr></thead><tbody>
+    ${CHECK.map((c,j) => `<tr style="cursor:default"><td class="dim">${j+1}</td><td class="mono">${esc(c.t)} ${esc(c.d.slice(0,4))}</td><td>${esc(short(ans[j]))}</td>
+      <td class="${ans[j]==='not sure'?'dim':c.v1===ans[j]?'up':'down'}">${esc(short(c.v1))}</td><td class="${ans[j]==='not sure'?'dim':c.v2===ans[j]?'up':'down'}">${esc(short(c.v2))}</td></tr>`).join('')}
+    </tbody></table></div></section>
+    <p style="margin-top:14px"><button id="reset" class="mono" style="color:var(--amber);border:1px solid #4a3410;padding:8px 12px;border-radius:2px">Start over</button></p>`;
+  $('#reset').addEventListener('click', () => { if(confirm('Delete your 30 answers?')){ localStorage.removeItem(KEY); check(); } });
 }
 
 function priceChart(svg, px){
@@ -328,12 +382,26 @@ async function show(t, date){
   const max = Math.max(...fs.map(x => x.score), samp.avg_score * 1.2);
   const mult = f.score / samp.median_score;
   const counts = Object.entries(f.counts).sort((a,b) => b[1]-a[1]);
+  const MEANS = {'new risk':'A topic none of last year’s closest paragraphs covered.',
+    'risk got more severe':'Same risk as last year, now described as bigger, likelier or already happening.',
+    'risk got less severe':'Same risk as last year, now described as smaller or resolved.',
+    'just rewording':'Same substance as last year, only reworded or moved.'};
+  const qs = (arr, gone) => arr.map(x => `<q${gone ? ' class="gone"' : ''}>${esc(x)}</q>`).join('');
   const paraHTML = f.paras.map(p => {
-    const hi = p.hi.map(([s,isNew]) => isNew ? `<mark>${esc(s)}</mark>` : esc(s)).join(' ');
-    const left = p.k === 'n' ? esc(p.other) : hi, right = p.k === 'n' ? hi : esc(p.other);
-    return `<article class="para"><div class="h">${p.k==='r' ? (p.sim >= 0.6 ? '<span class="badge b-rew">REWRITTEN</span>' : badge('removed risk')) : badge(p.cat)}<span>${p.k==='n' ? 'NEW OR CHANGED THIS YEAR' : p.sim >= 0.6 ? 'LAST YEAR’S VERSION · REWORDED BEYOND THE 0.85 MATCH CUTOFF' : 'REMOVED FROM LAST YEAR · NOTHING CLOSE THIS YEAR'}</span><span>similarity ${p.sim.toFixed(2)}</span></div>
-      ${p.sum ? `<p class="s">${esc(p.sum)}</p>` : ''}
-      <div class="cols"><div><h4>${p.k==='n' ? 'LAST YEAR · CLOSEST PARAGRAPH' : 'LAST YEAR'}</h4>${left}</div><div><h4>${p.k==='n' ? 'THIS YEAR · NEW WORDS HIGHLIGHTED' : 'THIS YEAR · CLOSEST PARAGRAPH'}</h4>${right}</div></div></article>`;
+    const isNew = p.k === 'n', rewritten = !isNew && p.sim >= 0.6;
+    const hi = p.hi.map(([s,n]) => n ? `<mark>${esc(s)}</mark>` : esc(s)).join(' ');
+    const left = isNew ? esc(p.other) : hi, right = isNew ? hi : esc(p.other);
+    const lab = isNew ? badge(p.cat) : rewritten ? '<span class="badge b-rew">REWRITTEN</span>' : badge('removed risk');
+    const what = isNew ? 'NEW OR CHANGED THIS YEAR' : rewritten ? 'LAST YEAR’S PARAGRAPH, REWORDED' : 'LAST YEAR’S PARAGRAPH, NOTHING CLOSE THIS YEAR';
+    const pts = [];
+    if(isNew && (p.sum || MEANS[p.cat])) pts.push(['AI SAYS', esc(p.sum || MEANS[p.cat])]);
+    if(!isNew) pts.push(['MEANS', rewritten ? 'Last year’s point is still there, but worded too differently to match automatically.' : 'No paragraph this year is close to it: the topic was dropped or cut way down.']);
+    if(isNew){ if(p.add.length) pts.push(['ADDED', qs(p.add)]); if(p.drop.length) pts.push(['DROPPED', qs(p.drop, true)]); }
+    else { if(p.drop.length) pts.push(['DROPPED', qs(p.drop, true)]); if(rewritten && p.add.length) pts.push(['NOW SAYS', qs(p.add)]); }
+    return `<article class="para"><div class="h">${lab}<span>${what}</span><span>${Math.round(p.share*100)}% of words new</span><span>similarity ${p.sim.toFixed(2)}</span></div>
+      <ul class="pts">${pts.map(([k,v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('')}</ul>
+      <details class="full"><summary>Show full paragraphs side by side</summary>
+      <div class="cols"><div><h4>${isNew ? 'LAST YEAR · CLOSEST PARAGRAPH' : 'LAST YEAR · CHANGES HIGHLIGHTED'}</h4>${left}</div><div><h4>${isNew ? 'THIS YEAR · NEW WORDS HIGHLIGHTED' : 'THIS YEAR · CLOSEST PARAGRAPH'}</h4>${right}</div></div></details></article>`;
   }).join('');
   $('#view').innerHTML = `
     <div class="co"><span class="k">${esc(t)}</span><span class="n">${esc(c.name)}</span><span class="tag ${c.u==='S'?'s':''}">${SAMPLE[c.u].toUpperCase()}</span><span class="dim mono" style="font-size:13px">${fs.length} year-over-year comparisons</span></div>
@@ -354,7 +422,7 @@ async function show(t, date){
       <div><span>3M VS. SPY</span><b class="${cls(f.ex3)}">${pct(f.ex3)}</b><small>excess return</small></div>
       <div><span>6M VS. SPY</span><b class="${cls(f.ex6)}">${pct(f.ex6)}</b><small>${f.r6 == null ? '' : 'stock alone ' + pct(f.r6)}</small></div>
     </div>
-    <section class="panel" style="margin-bottom:16px"><div class="ph">What changed · AI <small>Qwen3 8B, local</small></div><div class="pb">
+    <section class="panel" style="margin-bottom:16px"><div class="ph">What changed · AI <small>Qwen3 8B, local · labels on the 4 most-changed paragraphs</small></div><div class="pb">
       ${f.summary ? `<p class="ai">${esc(f.summary)}</p>` : ''}
       ${counts.length ? `<div class="badges" style="margin-top:${f.summary?'12px':'0'}">${counts.map(([k,n]) => `${badge(k)}<span class="mono dim" style="margin-right:8px">×${n}</span>`).join('')}</div>` : '<p class="dim" style="margin:0">No paragraph changed enough to label.</p>'}
     </div></section>
@@ -371,6 +439,7 @@ function route(){
   if(!h || h === 'home') return home();
   if(h === 'backtest') return backtest();
   if(h === 'method') return method();
+  if(h === 'check') return check();
   const m = h.match(/^(.+?)(?:-(\d{4}-\d{2}-\d{2}))?$/);
   show(m[1].toUpperCase(), m[2]);
 }

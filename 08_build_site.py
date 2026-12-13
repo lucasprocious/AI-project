@@ -75,6 +75,26 @@ def marked(new, old):
     return out
 
 
+def quotes(new, old, n=3, max_words=24):
+    """Exact phrases that are in `new` but not in `old`: the longest few, cut to max_words.
+    When most of the text is new, a diff gives choppy pieces, so quote the opening instead."""
+    if new_share(new, old) >= 0.7:
+        w = str(new).split()
+        return [" ".join(w[:36]) + (" …" if len(w) > 36 else "")]
+    chunks = [c for c, is_new in marked(new, old) if is_new and len(c.split()) >= 4]
+    chunks.sort(key=lambda c: -len(c.split()))
+    out = []
+    for c in chunks[:n]:
+        w = c.split()
+        out.append(" ".join(w[:max_words]) + (" …" if len(w) > max_words else ""))
+    return out
+
+
+def new_share(new, old):
+    total = sum(len(c.split()) for c, _ in marked(new, old)) or 1
+    return round(sum(len(c.split()) for c, f in marked(new, old) if f) / total, 2)
+
+
 def build_sample(code, names):
     out = SAMPLES[code]
     scores, returns = read(out, "scores.csv"), read(out, "returns.csv")
@@ -109,17 +129,25 @@ def build_sample(code, names):
             if key in paras.groups:
                 for p in paras.get_group(key).itertuples():
                     cat, summ = None, None
-                    if (t, f.filing_date, p.this_year) in sm:
-                        cat, summ = sm[(t, f.filing_date, p.this_year)]
-                    elif p.kind == "new_or_changed":
+                    if p.kind == "new_or_changed":
+                        # The v2 label is the one the backtest uses. The older one-line summaries came
+                        # from the first prompt, so only keep one when its label agrees with v2.
                         cat = lab.get((t, f.filing_date, p.this_year))
+                        old_cat, old_sum = sm.get((t, f.filing_date, p.this_year), (None, None))
+                        if cat and old_cat == cat:
+                            summ = old_sum
+                    full_new, full_old = str(p.this_year), str(p.last_year_closest)
+                    adds = quotes(full_new, full_old) if p.kind == "new_or_changed" else quotes(full_new, full_old, 2)
+                    drops = quotes(full_old, full_new, 2) if p.kind == "new_or_changed" else quotes(full_old, full_new)
+                    share = new_share(full_new, full_old) if p.kind == "new_or_changed" else new_share(full_old, full_new)
                     new, old = cut(p.this_year), cut(p.last_year_closest)
                     ps.append({"k": "n" if p.kind == "new_or_changed" else "r", "sim": num(p.similarity, 3),
                                "cat": cat if isinstance(cat, str) else None,
                                "sum": summ if isinstance(summ, str) else None,
                                # for a removed paragraph the highlighted text is last year's
                                "hi": marked(new, old) if p.kind == "new_or_changed" else marked(old, new),
-                               "other": old if p.kind == "new_or_changed" else new})
+                               "other": old if p.kind == "new_or_changed" else new,
+                               "add": adds, "drop": drops, "share": share})
             counts = {}
             for p in ps:
                 if p["k"] == "n" and p["cat"]:
@@ -155,6 +183,28 @@ def build_sample(code, names):
     return summary, companies
 
 
+def check_sample():
+    """The 30 paragraphs of app.py's Check the AI tab (large caps, seed 42), with both AI versions' labels."""
+    changed = read(config.ROOT / "outputs", "changed_paragraphs.csv")
+    pool = changed[(changed.kind == "new_or_changed") & (changed.words >= 25)]
+    pool = pool.sort_values("similarity").groupby(["ticker", "filing_date"]).head(config.LABEL_ALL_PARAGRAPHS)
+    pool = pool[~(((pool.ticker == "AAPL") & (pool.filing_date == "2019-10-31")) |
+                  ((pool.ticker == "PLD") & (pool.filing_date == "2023-02-14")))]
+    sample = pool.sample(30, random_state=42).reset_index(drop=True)
+    ai = {}
+    for v, name in [("v1", "llm_labels_v1.csv"), ("v2", "llm_labels_all.csv")]:
+        lab = read(config.ROOT / "outputs", name)
+        ai[v] = {} if lab.empty else {(r.ticker, r.filing_date, r.this_year): r.category for r in lab.itertuples()}
+    items = []
+    for r in sample.itertuples():
+        key = (r.ticker, r.filing_date, r.this_year)
+        last = [x for x in (r.last_year_closest, getattr(r, "last_year_2nd", None), getattr(r, "last_year_3rd", None))
+                if isinstance(x, str) and x.strip()]
+        items.append({"t": r.ticker, "d": r.filing_date, "text": r.this_year, "last": last,
+                      "v1": ai["v1"].get(key), "v2": ai["v2"].get(key)})
+    return items
+
+
 def main():
     names = company_names()
     (SITE / "data" / "t").mkdir(parents=True, exist_ok=True)
@@ -170,6 +220,10 @@ def main():
                                        "max": max((f["score"] or 0) for f in c["filings"])})
             by_letter.setdefault(t[0].upper(), {})[t] = c
     index["companies"].sort(key=lambda c: c["t"])
+    check = check_sample()
+    (SITE / "data" / "check.json").write_text(json.dumps(check, separators=(",", ":")))
+    print(f"Hand-check sample: {len(check)} paragraphs, v1 labels {sum(bool(c['v1']) for c in check)}, "
+          f"v2 labels {sum(bool(c['v2']) for c in check)}")
     (SITE / "data" / "index.json").write_text(json.dumps(index, separators=(",", ":")))
     for old in (SITE / "data" / "t").glob("*.json"):
         old.unlink()
