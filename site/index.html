@@ -323,7 +323,7 @@ async function show(t, date){
   const paraHTML = f.paras.map(p => {
     const hi = p.hi.map(([s,isNew]) => isNew ? `<mark>${esc(s)}</mark>` : esc(s)).join(' ');
     const left = p.k === 'n' ? esc(p.other) : hi, right = p.k === 'n' ? hi : esc(p.other);
-    return `<article class="para"><div class="h">${badge(p.cat || (p.k==='r' ? 'removed risk' : ''))}<span>${p.k==='n' ? 'NEW OR CHANGED THIS YEAR' : 'REMOVED FROM LAST YEAR'}</span><span>similarity ${p.sim.toFixed(2)}</span></div>
+    return `<article class="para"><div class="h">${${p.k==='r' ? (p.sim >= 0.6 ? '<span class="badge b-rew">REWRITTEN</span>' : badge('removed risk')) : badge(p.cat)}<span>${p.k==='n' ? 'NEW OR CHANGED THIS YEAR' : p.sim >= 0.6 ? 'LAST YEAR’S VERSION · REWORDED BEYOND THE 0.85 MATCH CUTOFF' : 'REMOVED FROM LAST YEAR · NOTHING CLOSE THIS YEAR'}</span><span>similarity ${p.sim.toFixed(2)}</span></div>
       ${p.sum ? `<p class="s">${esc(p.sum)}</p>` : ''}
       <div class="cols"><div><h4>${p.k==='n' ? 'LAST YEAR · CLOSEST PARAGRAPH' : 'LAST YEAR'}</h4>${left}</div><div><h4>${p.k==='n' ? 'THIS YEAR · NEW WORDS HIGHLIGHTED' : 'THIS YEAR · CLOSEST PARAGRAPH'}</h4>${right}</div></div></article>`;
   }).join('');
