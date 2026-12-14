@@ -63,6 +63,6 @@ Suggested wording: "I used Qwen 8B because it's free, private and reproducible. 
 ## The website (proof of concept)
 
 - Static site in `site/`, built by `08_build_site.py`, hosted on GitHub Pages: https://lucasprocious.github.io/AI-project/site/
-- Pages: Home (finding and 2×2 table), Latest (newest 10-Ks with big-change flags), Rankings (all 1,704 filings, filters by cap and year), company pages (scores by year, stock vs SPY, exact added and dropped quotes, AI labels), Backtest, Method, Check the AI.
+- Pages: Home (the finding as two plain-language questions), Latest (newest 10-Ks with big-change flags), Rankings (all 1,704 filings, filters by cap and year), company pages (scores by year, stock vs SPY, exact added and dropped quotes, AI labels), Backtest, Method, Check the AI.
 - Data through 2026-11-30.
 - Analyst use case: find which companies rewrote their risk factors the most, see exactly what was added or dropped in seconds, and treat the AI label as a rough first guess.

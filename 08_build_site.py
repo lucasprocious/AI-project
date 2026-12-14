@@ -184,7 +184,7 @@ def build_sample(code, names):
 
 
 def check_sample():
-    """The 30 paragraphs of app.py's Check the AI tab (large caps, seed 42), with both AI versions' labels."""
+    """The 30 paragraphs of the website's Check the AI page (large caps, seed 42), with both AI versions' labels."""
     changed = read(config.ROOT / "outputs", "changed_paragraphs.csv")
     pool = changed[(changed.kind == "new_or_changed") & (changed.words >= 25)]
     pool = pool.sort_values("similarity").groupby(["ticker", "filing_date"]).head(config.LABEL_ALL_PARAGRAPHS)
