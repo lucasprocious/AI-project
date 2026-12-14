@@ -41,6 +41,18 @@ Future work to tell the reasons apart: run the same test on 2010–2017. If the 
 - A rule-based check (new named terms absent from last year's full 10-K, or "could" → "has happened" wording) scored 15/30, no real improvement, and it was designed while looking at the same 30, so it would be lower on fresh data.
 - Implication: the "type of change" test is limited by label accuracy close to chance, so its null result is inconclusive. The "amount of change" result doesn't use the AI and is not affected.
 
+## Is the project still valid with Qwen? (address in Methods and Limitations)
+
+Yes. Points to make:
+
+1. **The main result doesn't use Qwen.** "The most-changed 10-Ks didn't do worse" comes only from the change score (MiniLM embeddings, deterministic math) and stock prices. Even a 0%-accurate Qwen wouldn't change it.
+2. **Qwen was a deliberate, defensible choice:** free, runs locally (private, no data sent out), and reproducible: anyone can rerun the pipeline without paying for an API. Researchers use small open models for these reasons.
+3. **It was tested, not trusted:** measured accuracy (37% → 47% from prompt v1 to v2), found the biases (v1 over-calls "new risk", v2 over-calls "rewording"), and showed that prompt engineering helped but model size is the limit. This answers the course question of how to evaluate AI effectiveness.
+
+What to avoid: claiming the AI test proves that the type of change doesn't matter. With labels around 50% accurate, that test is inconclusive; say so.
+
+Suggested wording: "I used Qwen 8B because it's free, private and reproducible. I didn't just trust it: I checked 30 random labels against a stronger model, and it was right about half the time. So my main finding, that the amount of change didn't predict returns, doesn't depend on the AI. The type-of-change test is limited by the AI's accuracy, and a bigger model is the obvious next step."
+
 ## Known limitations
 
 - Paragraph matching cutoff (0.85) can't tell "deleted" from "heavily reworded": about half of the paragraphs counted as removed (1,469 of 3,061) still had a match with similarity ≥ 0.6. The website labels those as rewritten.
