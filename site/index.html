@@ -168,6 +168,16 @@ th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--amber)}th.on{c
 .flag.mid{background:var(--amber)}
 .chk2{display:flex;gap:6px;align-items:center;font:12px "IBM Plex Mono",monospace;color:var(--dim);cursor:pointer}
 @media (max-width:700px){.fi{grid-template-columns:70px minmax(0,1fr)}.fi .dt{grid-column:1/-1}.fi .st{grid-column:1/-1;justify-content:flex-start}}
+.vq{margin-bottom:14px}
+.vq h3{font:600 16px/1.35 "IBM Plex Sans",sans-serif;margin:0;padding:12px 14px;border-bottom:1px solid var(--line)}
+.vrow{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) 64px;gap:12px;align-items:center;padding:12px 14px;border-bottom:1px solid #1a1a1a}
+.vrow:last-child{border-bottom:0}
+.vrow .who{font-weight:600}
+.vrow .g span{display:block;font:12px "IBM Plex Mono",monospace;color:var(--dim)}
+.vrow .g b{font:500 20px "IBM Plex Mono",monospace}
+.vrow .no{justify-self:end;font:700 14px "IBM Plex Mono",monospace;color:#000;background:#9a958b;padding:4px 10px;border-radius:2px}
+.vnote{grid-column:1/-1;font-size:13px;color:var(--dim);margin-top:-4px}
+@media (max-width:600px){.vrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.vrow .who{grid-column:1/-1}}
 .load{color:var(--dim);font:14px "IBM Plex Mono",monospace;padding:40px 0}
 @media (max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.bar{flex-wrap:wrap;padding:8px 0}nav{width:100%;overflow-x:auto}}
 @media (max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div+div{border-left:0;border-top:1px solid var(--line)}.brand span{display:none}.years .v{display:none}}
@@ -283,16 +293,8 @@ function home(){
         <div>${(L.comparisons + S.comparisons).toLocaleString()}<span>year-over-year comparisons</span></div>
         <div>${L.median_score.toFixed(3)}<span>typical change score</span></div>
       </div>
-      <div class="panel">
-        <div class="ph">Does a 10-K change predict the next 6 months? <small>most minus least changed, vs. SPY</small></div>
-        <div class="pb" style="padding:0 4px">
-          <table class="matrix"><thead><tr><th></th><th>Amount of change</th><th>Type of change (AI)</th></tr></thead><tbody>
-            <tr><td>Large caps</td><td>+0.8%<span class="p">p = 0.74</span></td><td>+0.2%<span class="p">p = 1.00</span></td></tr>
-            <tr><td>Small caps</td><td>0.0%<span class="p">p = 1.00</span></td><td>+6.4%<span class="p">p = 0.11</span></td></tr>
-          </tbody></table>
-        </div>
-      </div>
-      <p class="dim" style="margin-top:14px;font-size:13px">Lazy Prices predicts negative numbers. None is statistically significant. Try a company:</p>
+      ${verdicts()}
+      <p class="dim" style="margin-top:14px;font-size:13px">Try a company:</p>
       <div class="chips"><a href="#NVDA-2022-03-18">NVDA 2022 · crypto risk</a><a href="#ABTC-2024-04-01">ABTC 2024 · biggest rewrite</a><a href="#LIN-2019-03-18">LIN 2019 · merger</a><a href="#TSLA">TSLA</a><a href="#AAPL">AAPL</a></div>
     </section>
     <section class="panel">
@@ -301,6 +303,26 @@ function home(){
     </section>
   </div>`;
   for(const u of ['L','S']) $('#t'+u)?.addEventListener('click', () => { state.top = u; home(); });
+}
+
+function verdicts(){
+  const S = INDEX.samples, P = {amount:{L:0.74, S:1.00}, type:{L:1.00, S:0.11}};
+  const q = (u, g) => S[u].quintiles.find(r => r.g.startsWith(g)).ex6;
+  const t = (u, g) => (S[u].types.find(r => r.grouping === 'type' && r.g.startsWith(g)) || {}).ex6;
+  const row = (u, aLab, a, bLab, b, p) => {
+    const gap = a - b;
+    const note = p < 0.05 ? 'Statistically significant.' : Math.abs(gap) < 0.005 ? `About the same (p = ${p.toFixed(2)}).` : `Gap of ${pct(gap)}, which could easily be chance (p = ${p.toFixed(2)}).` + (gap > 0 ? ' If anything, the opposite of the theory.' : '');
+    return `<div class="vrow"><span class="who">${u==='L'?'Large caps':'Small caps'}</span>
+      <span class="g"><span>${aLab}</span><b class="${cls(a)}">${pct(a)}</b></span>
+      <span class="g"><span>${bLab}</span><b class="${cls(b)}">${pct(b)}</b></span>
+      <span class="no">NO</span><span class="vnote">${note}</span></div>`;
+  };
+  const us = ['L','S'].filter(u => S[u]);
+  return `<section class="panel vq"><h3>1. Did the companies that changed their 10-K the most do worse afterward?</h3>
+      ${us.map(u => row(u, 'Changed the most', q(u,'Q5'), 'Changed the least', q(u,'Q1'), P.amount[u])).join('')}</section>
+    <section class="panel vq"><h3>2. Did companies whose changes the AI called serious do worse?</h3>
+      ${us.map(u => row(u, 'AI: serious changes', t(u,'Mostly new'), 'AI: just rewording', t(u,'Mostly rewording'), P.type[u])).join('')}</section>
+    <p class="dim" style="font-size:13px;margin:0">Numbers are the average stock return over the 6 months after the filing, minus the S&amp;P 500’s. The Lazy Prices paper says both answers should be yes. The AI labels are a rough guess (about 50% accurate when checked), so question 2 is the weaker test.</p>`;
 }
 
 function bars(rows, max){
